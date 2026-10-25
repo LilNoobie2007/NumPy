@@ -35,4 +35,9 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
+  // 👇 ADDED THIS SERVER BLOCK
+  server: {
+    port: 5174,
+    strictPort: true,
+  },
 });

@@ -5,7 +5,8 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import type { ReactNode } from 'react';
 import { AuthProvider, useAuth } from './app/providers/AuthProvider';
 import { Login } from './features/auth/Login';
-import { Dashboard } from './features/dashboard/Dashboard';
+// 👇 Import the new template dashboard
+import Dashboard from './features/dashboard/Dashboard'; 
 import { Settings } from './features/dashboard/Settings';
 import { CompanionDashboard } from './features/dashboard/CompanionDashboard'; 
 import { HistoryCalendar } from './features/calendar/HistoryCalendar';
@@ -34,7 +35,6 @@ const ProtectedRoute = ({ children, requireSetup = true }: { children: ReactNode
   
   if (!user) return <Navigate to="/login" />;
   
-  // Redirect to onboarding if they haven't completed it and are trying to access a restricted route
   if (requireSetup && isSetup === false) {
     return <Navigate to="/onboarding" />;
   }
@@ -51,6 +51,7 @@ const AppRoutes = () => {
           path="/" 
           element={
             <ProtectedRoute>
+              {/* 👇 Render the new UI here */}
               <Dashboard />
             </ProtectedRoute>
           } 
@@ -63,30 +64,9 @@ const AppRoutes = () => {
             </ProtectedRoute>
            } 
         />
-        <Route 
-          path="/settings" 
-          element={
-            <ProtectedRoute>
-              <Settings />
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/calendar" 
-          element={
-            <ProtectedRoute>
-              <HistoryCalendar />
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/companion" 
-          element={
-            <ProtectedRoute>
-              <CompanionDashboard />
-            </ProtectedRoute>
-          } 
-        />
+        <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+        <Route path="/calendar" element={<ProtectedRoute><HistoryCalendar /></ProtectedRoute>} />
+        <Route path="/companion" element={<ProtectedRoute><CompanionDashboard /></ProtectedRoute>} />
       </Routes>
     </Router>
   );
