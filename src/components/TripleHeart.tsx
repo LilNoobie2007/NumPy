@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { motion } from 'framer-motion'
 
 export const RING_COLORS = {
@@ -66,9 +67,12 @@ export function TripleHeart({ steps, water, weight, size = 240, thickness = 2.6,
               strokeWidth={w}
               strokeLinecap="round"
               strokeLinejoin="round"
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={{ pathLength: r.value, opacity: r.value > 0.001 ? 1 : 0 }}
-              transition={{ type: 'spring', stiffness: 80, damping: 18 }}
+              initial={{ pathLength: 0, opacity: 0 } as unknown as ComponentProps<typeof motion.path>['initial']}
+              animate={
+                { pathLength: r.value, opacity: r.value > 0.001 ? 1 : 0 } as unknown as ComponentProps<
+                  typeof motion.path
+                >['animate']
+              }
             />
           </g>
         )

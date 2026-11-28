@@ -122,12 +122,12 @@ export function useDayOf(uid: string, date: string, refetchInterval?: number) {
         supabase.from(table).select(columns).eq('user_id', uid).eq('log_date', date)
 
       const [weight, water, steps, mood, food, wellness] = await Promise.all([
-        own('weight_logs', 'weight_kg').maybeSingle(),
-        own('water_logs', 'id,amount_ml').order('logged_at', { ascending: true }),
-        own('step_logs', 'steps').maybeSingle(),
-        own('mood_logs', 'mood,tags,note').maybeSingle(),
-        own('food_logs', 'id,meal_type,ate,note').order('logged_at', { ascending: true }),
-        own('wellness_logs', 'metric,value'),
+        supabase.from('weight_logs').select('weight_kg').eq('user_id', uid).eq('log_date', date).maybeSingle(),
+        supabase.from('water_logs').select('id,amount_ml').eq('user_id', uid).eq('log_date', date).order('logged_at', { ascending: true }),
+        supabase.from('step_logs').select('steps').eq('user_id', uid).eq('log_date', date).maybeSingle(),
+        supabase.from('mood_logs').select('mood,tags,note').eq('user_id', uid).eq('log_date', date).maybeSingle(),
+        supabase.from('food_logs').select('id,meal_type,ate,note').eq('user_id', uid).eq('log_date', date).order('logged_at', { ascending: true }),
+        supabase.from('wellness_logs').select('metric,value').eq('user_id', uid).eq('log_date', date),
       ])
       for (const r of [weight, water, steps, mood, food, wellness]) if (r.error) throw r.error
 
