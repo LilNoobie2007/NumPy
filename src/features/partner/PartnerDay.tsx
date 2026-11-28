@@ -1,0 +1,107 @@
+import { useState } from 'react'
+import { DayNav } from '@/components/DayNav'
+import { TripleHeart } from '@/components/TripleHeart'
+import { addDaysISO, dayLabel, todayISO } from '@/lib/dates'
+import { MAX_BACKFILL_DAYS } from '@/lib/metrics'
+import { ratio, weightRatio } from '@/lib/progress'
+import { DaySummary } from '@/features/partner/DaySummary'
+import { usePartnerRealtime, usePartnerSharing, type Partner } from '@/features/partner/api'
+import { useDayOf, useGoalsOf, useLatestWeightOf, usePeriodsOf } from '@/features/tracking/api'
+
+const POLL_MS = 60_000
+
+/** A read-only look at one day of your partner's log. Only what they share is shown. */
+export function PartnerDay({ partner }: { partner: Partner }) {
+  const [offset, setOffset] = useState(0)
+  const today = todayISO()
+  const date = addDaysISO(today, -offset)
+  const who = partner.name ?? 'Your partner'
+
+  usePartnerRealtime(partner.id)
+  const sharing = usePartnerSharing(partner.id)
+  const day = useDayOf(partner.id, date, POLL_MS)
+  const goals = useGoalsOf(partner.id, POLL_MS)
+  const latest = useLatestWeightOf(partner.id, date, POLL_MS)
+  const periodsShared = Boolean(sharing.data?.periods) && partner.tracksPeriods
+  const periods = usePeriodsOf(partner.id, periodsShared, POLL_MS)
+
+  const s = sharing.data
+  const d = day.data
+  const g = goals.data
+  const failed = sharing.isError || day.isError || goals.isError || latest.isError
+  const ready = Boolean(s && d && g && !latest.isLoading)
+
+  const rings =
+    ready && s && d && g
+      ? {
+          water: s.water ? ratio(d.waterMl, g.water) : 0,
+          steps: s.steps ? ratio(d.steps, g.steps) : 0,
+          weight: s.weight ? weightRatio(latest.data?.weight_kg ?? null, g.weight) : 0,
+        }
+      : null
+
+  const pct = (shared: boolean | undefined, v: number) => (shared ? `${Math.round(v * 100)}%` : 'Not shared')
+
+  return (
+    <section aria-label={`${who}'s log`} className="space-y-4">
+      <DayNav
+        label={dayLabel(date, today)}
+        canBack={offset < MAX_BACKFILL_DAYS}
+        canForward={offset > 0}
+        onBack={() => setOffset((o) => o + 1)}
+        onForward={() => setOffset((o) => Math.max(0, o - 1))}
+      />
+
+      {failed && (
+        <div className="card text-center" role="alert">
+          <p className="font-semibold">Couldn't load {who}'s day</p>
+          <p className="mt-1 text-sm text-ink-soft">Check your connection, then try again.</p>
+          <button
+            type="button"
+            className="btn-ink mt-3"
+            onClick={() => {
+              void sharing.refetch()
+              void day.refetch()
+              void goals.refetch()
+              void latest.refetch()
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!ready && !failed && <div role="status" aria-busy="true" aria-label={`Loading ${who}'s day`} className="h-64 animate-pulse rounded-3xl bg-ink/5" />}
+
+      {ready && s && d && g && rings && (
+        <>
+          <div className="rounded-blob bg-night p-5 text-white">
+            <div className="flex justify-center py-1">
+              <TripleHeart steps={rings.steps} water={rings.water} weight={rings.weight} size={190} className="text-white" />
+            </div>
+            <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs text-white/80">
+              <div>
+                <dt className="font-semibold text-marigold">Steps</dt>
+                <dd className="mt-0.5">{pct(s.steps, rings.steps)}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-sea">Water</dt>
+                <dd className="mt-0.5">{pct(s.water, rings.water)}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-[#B7A2FF]">Weight</dt>
+                <dd className="mt-0.5">{pct(s.weight, rings.weight)}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="card">
+            <DaySummary date={date} today={today} data={d} goals={g} latest={latest.data ?? null} shared={s} tracksPeriods={partner.tracksPeriods} periods={periods.data} />
+          </div>
+
+          <p className="text-center text-sm text-ink-mute">Read only. Updates appear here as {who} logs.</p>
+        </>
+      )}
+    </section>
+  )
+}

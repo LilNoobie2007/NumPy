@@ -1,0 +1,305 @@
+import { useMemo, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/app/AuthProvider'
+import { useProfile } from '@/app/useProfile'
+import { useToast } from '@/components/Toast'
+import { todayISO } from '@/lib/dates'
+import { ageFromDob, isPositive, suggestSteps, suggestTargetWeightKg, suggestWaterMl } from '@/lib/goals'
+import { settingsSchema, type SettingsValues } from '@/lib/schemas'
+import { supabase } from '@/lib/supabase'
+import type { Profile } from '@/lib/types'
+import { useGoals, useLatestWeight, type Goals } from '@/features/tracking/api'
+import { pendingCount } from '@/lib/offline/store'
+import { flush, useSyncStatus } from '@/lib/offline/sync'
+import { ReminderSettings } from '@/features/notifications/ReminderSettings'
+import { DataSection } from '@/features/settings/DataSection'
+import { AppearanceSection } from '@/features/settings/AppearanceSection'
+
+export default function Settings() {
+  const { data: profile, isLoading: pLoading } = useProfile()
+  const goals = useGoals()
+  const latest = useLatestWeight(todayISO())
+
+  if (pLoading || goals.isLoading || latest.isLoading) {
+    return <div role="status" aria-busy="true" aria-label="Loading settings" className="h-64 animate-pulse rounded-3xl bg-ink/5" />
+  }
+  if (!profile || !goals.data) {
+    return (
+      <div className="card text-center" role="alert">
+        <h1 className="text-xl font-bold">Couldn't load your settings</h1>
+        <p className="mt-1 text-ink-soft">Check your connection, then try again.</p>
+        <button type="button" className="btn-ink mt-4" onClick={() => void goals.refetch()}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+  return <SettingsForm profile={profile} goals={goals.data} latestWeight={latest.data?.weight_kg ?? null} />
+}
+
+function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goals: Goals; latestWeight: number | null }) {
+  const { session, signOut } = useAuth()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const { pending } = useSyncStatus()
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+
+  /** Changes made offline live on this device only, so try to send them before signing out. */
+  async function trySignOut() {
+    if (pending > 0) {
+      await flush()
+      if (pendingCount() > 0) {
+        setConfirmSignOut(true)
+        return
+      }
+    }
+    await signOut()
+  }
+
+  const resolver = useMemo(() => zodResolver(settingsSchema(profile.height_cm)), [profile.height_cm])
+  const form = useForm<SettingsValues>({
+    resolver,
+    mode: 'onTouched',
+    defaultValues: {
+      name: profile.name,
+      targetWeightKg: goals.weight?.target,
+      waterMl: goals.water,
+      steps: goals.steps,
+      tone: profile.tone,
+      tracksPeriods: profile.tracks_periods,
+      periodPredictions: profile.period_predictions,
+    },
+  })
+  const { register, handleSubmit, formState } = form
+  const errors = formState.errors
+
+  const age = ageFromDob(profile.dob)
+  const sugTarget = latestWeight !== null ? suggestTargetWeightKg(profile.height_cm, latestWeight) : null
+  const sugWater = latestWeight !== null ? suggestWaterMl(latestWeight) : null
+  const sugSteps = suggestSteps(age)
+
+  async function onSubmit(v: SettingsValues) {
+    const uid = session?.user.id
+    if (!uid) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const p = await supabase.from('profiles').update({ name: v.name, tone: v.tone, tracks_periods: v.tracksPeriods, period_predictions: v.periodPredictions }).eq('id', uid)
+      if (p.error) throw p.error
+
+      // A new target restarts weight progress from the latest weight; an unchanged target keeps its starting point.
+      const targetChanged = goals.weight?.target !== v.targetWeightKg
+      const start =
+        targetChanged || !goals.weight ? (latestWeight ?? goals.weight?.start ?? v.targetWeightKg) : goals.weight.start
+
+      const g = await supabase.from('goals').upsert(
+        [
+          { user_id: uid, metric: 'weight', target_value: v.targetWeightKg, start_value: start },
+          { user_id: uid, metric: 'water', target_value: v.waterMl },
+          { user_id: uid, metric: 'steps', target_value: v.steps },
+        ],
+        { onConflict: 'user_id,metric' },
+      )
+      if (g.error) throw g.error
+
+      await Promise.all(['profile', 'goals', 'latestWeight', 'history', 'day', 'calendar'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
+      toast.show('Settings saved.')
+    } catch {
+      setSaveError("We couldn't save your changes. Check your connection and try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const tone = form.watch('tone')
+  const tracksPeriods = form.watch('tracksPeriods')
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-3xl font-extrabold">Settings</h1>
+
+      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} noValidate className="space-y-4">
+        <section className="card" aria-labelledby="set-you">
+          <h2 id="set-you" className="text-xl font-bold">
+            You
+          </h2>
+          <label htmlFor="set-name" className="field-label mt-3">
+            Name
+          </label>
+          <input id="set-name" type="text" autoComplete="given-name" maxLength={40} className="field-input" aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? 'err-name' : undefined} {...register('name')} />
+          {errors.name ? (
+            <p role="alert" className="field-error" id="err-name">
+              {errors.name.message}
+            </p>
+          ) : (
+            <p className="field-hint">Your partner sees this name, and your reminders use it.</p>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="set-goals">
+          <h2 id="set-goals" className="text-xl font-bold">
+            Daily goals
+          </h2>
+
+          <label htmlFor="set-water" className="field-label mt-3">
+            Water per day (ml)
+          </label>
+          <input
+            id="set-water"
+            type="number"
+            inputMode="numeric"
+            step="50"
+            placeholder={sugWater ? `NumPy suggests ${sugWater.toLocaleString('en-IN')} ml` : undefined}
+            className="field-input"
+            aria-invalid={errors.waterMl ? true : undefined}
+            aria-describedby={errors.waterMl ? 'err-waterMl' : undefined}
+            {...register('waterMl', { valueAsNumber: true })}
+          />
+          {errors.waterMl && (
+            <p role="alert" className="field-error" id="err-waterMl">
+              {errors.waterMl.message}
+            </p>
+          )}
+
+          <label htmlFor="set-steps" className="field-label mt-4">
+            Steps per day
+          </label>
+          <input
+            id="set-steps"
+            type="number"
+            inputMode="numeric"
+            step="500"
+            placeholder={`NumPy suggests ${sugSteps.toLocaleString('en-IN')} steps`}
+            className="field-input"
+            aria-invalid={errors.steps ? true : undefined}
+            aria-describedby={errors.steps ? 'err-steps' : undefined}
+            {...register('steps', { valueAsNumber: true })}
+          />
+          {errors.steps && (
+            <p role="alert" className="field-error" id="err-steps">
+              {errors.steps.message}
+            </p>
+          )}
+
+          <label htmlFor="set-target" className="field-label mt-4">
+            Target weight (kg)
+          </label>
+          <input
+            id="set-target"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            placeholder={sugTarget && isPositive(sugTarget) ? `NumPy suggests ${sugTarget} kg` : undefined}
+            className="field-input"
+            aria-invalid={errors.targetWeightKg ? true : undefined}
+            aria-describedby={errors.targetWeightKg ? 'err-targetWeightKg' : undefined}
+            {...register('targetWeightKg', { valueAsNumber: true })}
+          />
+          {errors.targetWeightKg ? (
+            <p role="alert" className="field-error" id="err-targetWeightKg">
+              {errors.targetWeightKg.message}
+            </p>
+          ) : (
+            <p className="field-hint">Changing your target restarts weight progress from your latest weight.</p>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="set-reminders">
+          <h2 id="set-reminders" className="text-xl font-bold">
+            Reminder style
+          </h2>
+          <fieldset className="mt-3 space-y-3">
+            <legend className="sr-only">Reminder style</legend>
+            {(
+              [
+                { value: 'roast', title: 'Roast me', example: `${profile.name}, skipping lunch again? Your body is noticing 👀` },
+                { value: 'gentle', title: 'Keep it gentle', example: `${profile.name}, a lunch break could make your afternoon easier.` },
+              ] as const
+            ).map((opt) => (
+              <label key={opt.value} className="block cursor-pointer">
+                <input type="radio" value={opt.value} className="peer sr-only" {...register('tone')} />
+                <span className="block rounded-2xl border-2 border-ink/15 bg-surface p-4 transition peer-checked:border-ink peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-2 peer-focus-visible:outline-violet">
+                  <span className="block font-semibold">{opt.title}</span>
+                  <span className="mt-1 block text-sm text-ink-mute">{opt.example}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {tone === 'roast' && <p className="field-hint">Playful teasing about habits, never about your body.</p>}
+        </section>
+
+        <section className="card" aria-labelledby="set-tracking">
+          <h2 id="set-tracking" className="text-xl font-bold">
+            Tracking
+          </h2>
+          <label className="mt-3 flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#D6204A]" {...register('tracksPeriods')} />
+            <span>
+              <span className="block font-semibold">Track my periods</span>
+              <span className="mt-0.5 block text-sm text-ink-mute">Adds a period card to Today. Turning it off keeps your past entries.</span>
+            </span>
+          </label>
+          {tracksPeriods && (
+            <label className="mt-4 flex cursor-pointer items-start gap-3">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#D6204A]" {...register('periodPredictions')} />
+              <span>
+                <span className="block font-semibold">Predict my next period</span>
+                <span className="mt-0.5 block text-sm text-ink-mute">
+                  An estimate from your own past cycles, worked out on your device. It needs 3 logged periods and is not medical advice or contraception.
+                </span>
+              </span>
+            </label>
+          )}
+        </section>
+
+        {saveError && (
+          <p role="alert" className="field-error">
+            {saveError}
+          </p>
+        )}
+        <button type="submit" className="btn-primary w-full" disabled={saving}>
+          {saving ? 'Saving' : 'Save changes'}
+        </button>
+      </form>
+
+      <AppearanceSection />
+
+      <ReminderSettings />
+
+      <DataSection />
+
+      <section className="card" aria-labelledby="set-account">
+        <h2 id="set-account" className="text-xl font-bold">
+          Account
+        </h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Signed in as <span className="font-semibold text-ink">{session?.user.email}</span>
+        </p>
+        {confirmSignOut ? (
+          <div role="alert" className="mt-4 space-y-3 rounded-2xl bg-heart-soft p-4">
+            <p className="text-sm font-semibold text-heart-dark">
+              {pendingCount()} {pendingCount() === 1 ? 'change hasn' : 'changes haven'}'t synced yet. If you sign out now, {pendingCount() === 1 ? 'it' : 'they'} will be lost.
+            </p>
+            <div className="grid gap-2">
+              <button type="button" className="btn-ink w-full" onClick={() => setConfirmSignOut(false)}>
+                Stay signed in
+              </button>
+              <button type="button" className="btn-quiet w-full" onClick={() => void signOut()}>
+                Sign out anyway
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn-quiet mt-4 w-full" onClick={() => void trySignOut()}>
+            Sign out
+          </button>
+        )}
+      </section>
+    </div>
+  )
+}
