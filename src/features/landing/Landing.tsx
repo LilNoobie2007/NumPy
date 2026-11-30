@@ -195,9 +195,14 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="pt-6 text-sm text-ink-mute">
-        Only you and your linked partner can open your logs inside NumPy. You can export or delete your data
-        any time.
+      <footer className="mt-4 border-t border-ink/10 pt-6 text-sm text-ink-mute">
+        <p>
+          Only you and your linked partner can open your logs inside NumPy. You can export or delete your data
+          any time.
+        </p>
+        <p className="mt-3 text-xs">
+          © {new Date().getFullYear()} Kevin Makwana · NumPy. All rights reserved.
+        </p>
       </footer>
     </div>
   )
