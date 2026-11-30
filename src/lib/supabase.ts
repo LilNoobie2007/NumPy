@@ -14,10 +14,10 @@ if (!url || !anonKey) {
 // Security in supabase/migrations. Never ship the service_role key here.
 export const supabase = createClient(url, anonKey, {
   auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-  },
+  persistSession: true,
+  autoRefreshToken: true,
+  detectSessionInUrl: false,
+},
   // log writes made without a connection wait on this device and sync later (lib/offline)
   global: { fetch: offlineFetch },
 })
