@@ -119,7 +119,7 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
   const tracksPeriods = form.watch('tracksPeriods')
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-4">
       <h1 className="text-3xl font-extrabold">Settings</h1>
 
       <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} noValidate className="space-y-4">
@@ -300,6 +300,11 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
           </button>
         )}
       </section>
+
+      <footer className="mt-2 border-t border-ink/10 pt-5 text-center text-xs text-ink-mute">
+        <p className="font-medium text-ink-soft">NumPy · Health Tracking for Two</p>
+        <p className="mt-1">© {new Date().getFullYear()} Kevin Makwana · NumPy. All rights reserved.</p>
+      </footer>
     </div>
   )
 }

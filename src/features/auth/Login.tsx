@@ -197,6 +197,11 @@ export default function Login() {
       <p className="text-center text-sm text-ink-mute">
         New here? Entering your email creates your account.
       </p>
+
+      <footer className="mt-2 border-t border-ink/10 pt-5 text-center text-xs text-ink-mute">
+        <p className="font-medium text-ink-soft">NumPy · Health Tracking for Two</p>
+        <p className="mt-1">© {new Date().getFullYear()} Kevin Makwana · NumPy. All rights reserved.</p>
+      </footer>
     </div>
   )
 }
