@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 
-const VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? ''
+const VAPID_KEY = ((import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? '').trim()
 
 export type PushSupport =
   | 'ready' //          can ask for permission now
@@ -23,6 +23,14 @@ function keyToBytes(base64Url: string): Uint8Array {
   const pad = '='.repeat((4 - (base64Url.length % 4)) % 4)
   const raw = atob((base64Url + pad).replace(/-/g, '+').replace(/_/g, '/'))
   return Uint8Array.from(raw, (c) => c.charCodeAt(0))
+}
+
+function sameKey(existing: ArrayBuffer | null, expected: Uint8Array): boolean {
+  if (!existing) return false
+  const a = new Uint8Array(existing)
+  if (a.length !== expected.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== expected[i]) return false
+  return true
 }
 
 function bufferToBase64Url(buf: ArrayBuffer | null): string {
@@ -48,9 +56,18 @@ export async function enablePush(): Promise<EnableResult> {
   if (permission !== 'granted') return 'denied'
   try {
     const reg = await navigator.serviceWorker.ready
-    const sub =
-      (await reg.pushManager.getSubscription()) ??
-      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(VAPID_KEY) }))
+    const appKey = keyToBytes(VAPID_KEY)
+    let sub = await reg.pushManager.getSubscription()
+    if (sub && !sameKey(sub.options.applicationServerKey, appKey)) {
+      await sub.unsubscribe().catch(() => undefined)
+      sub = null
+    }
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appKey.buffer as ArrayBuffer,
+      })
+    }
     const { error } = await supabase.rpc('save_push_subscription', {
       p_endpoint: sub.endpoint,
       p_p256dh: bufferToBase64Url(sub.getKey('p256dh')),

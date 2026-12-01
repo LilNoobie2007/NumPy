@@ -12,10 +12,25 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
-const env = (k: string) => Deno.env.get(k) ?? ''
+const env = (k: string) => (Deno.env.get(k) ?? '').trim()
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
 
-webpush.setVapidDetails(env('VAPID_SUBJECT'), env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'))
+let vapidReady = false
+function ensureVapid(): string | null {
+  if (vapidReady) return null
+  const subject = env('VAPID_SUBJECT')
+  const pub = env('VAPID_PUBLIC_KEY')
+  const priv = env('VAPID_PRIVATE_KEY')
+  if (!subject || !pub || !priv) return 'missing_vapid_secrets'
+  try {
+    webpush.setVapidDetails(subject, pub, priv)
+    vapidReady = true
+    return null
+  } catch (e) {
+    console.error('setVapidDetails failed:', e)
+    return 'invalid_vapid_secrets'
+  }
+}
 
 const TITLES: Record<string, string> = {
   water: 'Water',
@@ -53,35 +68,48 @@ interface Pending {
   user_id: string
   category: string
   body: string
+  tag?: string
 }
 
-/** Sends one message to every browser the person has signed up. Removes browsers that are gone. */
-async function pushToUser(db: SupabaseClient, n: Pending): Promise<number> {
+interface PushResult {
+  sent: number
+  subs: number
+  lastError?: string
+}
+
+/** Sends one message to every browser the person has signed up. Removes browsers that are gone or invalid. */
+async function pushToUser(db: SupabaseClient, n: Pending): Promise<PushResult> {
   const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', n.user_id)
+  const list = subs ?? []
   let sent = 0
+  let lastError: string | undefined
   const payload = JSON.stringify({
     title: TITLES[n.category] ?? 'NumPy',
     body: n.body,
-    tag: n.category,
+    tag: n.tag ?? n.category,
     url: '/app/notifications',
   })
-  for (const s of subs ?? []) {
+  for (const s of list) {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-        TTL: 60 * 60 * 6, // a reminder that is 6 hours late is no longer useful
-        urgency: 'normal',
+        TTL: 60 * 60 * 6,
+        urgency: 'high',
       })
       sent++
     } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode
-      if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id)
+      const err = e as { statusCode?: number; body?: string; message?: string }
+      const code = err.statusCode
+      lastError = `${code ?? 'err'}: ${err.body || err.message || 'push_failed'}`
+      console.error('webpush failed:', s.id, lastError)
+      if (code === 401 || code === 403 || code === 404 || code === 410) {
+        await db.from('push_subscriptions').delete().eq('id', s.id)
+      }
     }
   }
-  return sent
+  return { sent, subs: list.length, lastError }
 }
 
 async function sendWaiting(): Promise<{ claimed: number; sent: number }> {
-  // Claim first, so two overlapping runs can never send the same message twice.
   const { data, error } = await admin
     .from('notifications')
     .update({ pushed_at: new Date().toISOString() })
@@ -92,7 +120,7 @@ async function sendWaiting(): Promise<{ claimed: number; sent: number }> {
     .limit(500)
   if (error) throw error
   let sent = 0
-  for (const n of (data ?? []) as Pending[]) sent += await pushToUser(admin, n)
+  for (const n of (data ?? []) as Pending[]) sent += (await pushToUser(admin, n)).sent
   return { claimed: data?.length ?? 0, sent }
 }
 
@@ -103,7 +131,6 @@ async function sendTest(authHeader: string): Promise<Response> {
   const uid = u.user?.id
   if (!uid) return json({ error: 'not_authenticated' }, 401)
 
-  // at most one test a minute per person
   const key = `t:${Math.floor(Date.now() / 60000)}`
   const body = 'This is a test from NumPy. If you can read this, reminders will reach you.'
   const { data: row, error } = await admin
@@ -112,13 +139,16 @@ async function sendTest(authHeader: string): Promise<Response> {
     .select('id, user_id, category, body')
     .maybeSingle()
   if (error || !row) return json({ error: 'too_soon' }, 429)
-  const sent = await pushToUser(admin, row as Pending)
-  return json({ sent })
+  const res = await pushToUser(admin, { ...(row as Pending), tag: key })
+  return json({ sent: res.sent, subs: res.subs, reason: res.lastError })
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
+
+  const vapidErr = ensureVapid()
+  if (vapidErr) return json({ error: vapidErr }, 500)
 
   try {
     const secretHeader = req.headers.get('x-notify-secret')
@@ -133,7 +163,8 @@ Deno.serve(async (req) => {
       if (body?.mode === 'test') return await sendTest(auth)
     }
     return json({ error: 'forbidden' }, 403)
-  } catch {
+  } catch (e) {
+    console.error('notify error:', e)
     return json({ error: 'server_error' }, 500)
   }
 })

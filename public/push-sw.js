@@ -3,19 +3,23 @@
 
 self.addEventListener('push', (event) => {
   let data = {}
-  try {
-    data = event.data ? event.data.json() : {}
-  } catch {
-    data = {}
+  if (event.data) {
+    try {
+      data = event.data.json()
+    } catch {
+      data = { body: event.data.text() }
+    }
   }
-  const title = typeof data.title === 'string' ? data.title.slice(0, 60) : 'NumPy'
+  const title = typeof data.title === 'string' && data.title ? data.title.slice(0, 60) : 'NumPy'
   const body = typeof data.body === 'string' ? data.body.slice(0, 300) : ''
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : 'numpy'
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       icon: '/pwa-192.png',
       badge: '/pwa-192.png',
-      tag: typeof data.tag === 'string' ? data.tag : 'numpy',
+      tag,
+      renotify: true,
       data: { url: typeof data.url === 'string' ? data.url : '/app' },
     }),
   )
