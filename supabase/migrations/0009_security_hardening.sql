@@ -16,3 +16,5 @@ begin
   end loop;
 end
 $$;
+
+grant execute on all functions in schema public to supabase_auth_admin;
