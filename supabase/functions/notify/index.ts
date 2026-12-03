@@ -33,14 +33,14 @@ function ensureVapid(): string | null {
 }
 
 const TITLES: Record<string, string> = {
-  water: 'Water',
-  steps: 'Steps',
-  weight: 'Weight',
-  food: 'Meals',
-  mood: 'Mood',
-  period: 'Period',
-  goals: 'Goal done',
-  partner: 'Your partner',
+  water: 'Paani Break 💧',
+  steps: 'Chalo Walk Pe 👟',
+  weight: 'Scale Check ⚖️',
+  food: 'Khaana Khaaya? 🍽️',
+  mood: 'Dil Ka Haal ✨',
+  period: 'Cycle Check ❤️',
+  goals: 'Goal Done 🔥',
+  partner: 'Partner Alert 💌',
 }
 
 const CORS = {

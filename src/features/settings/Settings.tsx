@@ -217,8 +217,8 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
             <legend className="sr-only">Reminder style</legend>
             {(
               [
-                { value: 'roast', title: 'Roast me', example: `${profile.name}, skipping lunch again? Your body is noticing 👀` },
-                { value: 'gentle', title: 'Keep it gentle', example: `${profile.name}, a lunch break could make your afternoon easier.` },
+                { value: 'roast', title: 'Roast me', example: `Oye ${profile.name}, hawa aur chai pe zinda rehne ka plan hai kya? Khaana log karo 👀` },
+                { value: 'gentle', title: 'Keep it gentle', example: `Khaana khaaya ${profile.name}? Ek proper break lo, aaram se khaao aur log kar dena.` },
               ] as const
             ).map((opt) => (
               <label key={opt.value} className="block cursor-pointer">
