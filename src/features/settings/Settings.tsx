@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/app/AuthProvider'
 import { useProfile } from '@/app/useProfile'
+import { triggerAppTour } from '@/components/AppTour'
 import { useToast } from '@/components/Toast'
 import { todayISO } from '@/lib/dates'
 import { ageFromDob, isPositive, suggestSteps, suggestTargetWeightKg, suggestWaterMl } from '@/lib/goals'
@@ -130,8 +131,16 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
           <label htmlFor="set-name" className="field-label mt-3">
             Name
           </label>
-          <input id="set-name" type="text" autoComplete="given-name" maxLength={40} className="field-input" aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? 'err-name' : undefined} {...register('name')} />
+          <input
+            id="set-name"
+            type="text"
+            autoComplete="given-name"
+            maxLength={40}
+            className="field-input"
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? 'err-name' : undefined}
+            {...register('name')}
+          />
           {errors.name ? (
             <p role="alert" className="field-error" id="err-name">
               {errors.name.message}
@@ -280,8 +289,11 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
         <p className="mt-1 text-sm text-ink-soft">
           Signed in as <span className="font-semibold text-ink">{session?.user.email}</span>
         </p>
+        <button type="button" className="btn-quiet mt-4 w-full" onClick={triggerAppTour}>
+          Replay app tour
+        </button>
         {confirmSignOut ? (
-          <div role="alert" className="mt-4 space-y-3 rounded-2xl bg-heart-soft p-4">
+          <div role="alert" className="mt-3 space-y-3 rounded-2xl bg-heart-soft p-4">
             <p className="text-sm font-semibold text-heart-dark">
               {pendingCount()} {pendingCount() === 1 ? 'change hasn' : 'changes haven'}'t synced yet. If you sign out now, {pendingCount() === 1 ? 'it' : 'they'} will be lost.
             </p>
@@ -295,7 +307,7 @@ function SettingsForm({ profile, goals, latestWeight }: { profile: Profile; goal
             </div>
           </div>
         ) : (
-          <button type="button" className="btn-quiet mt-4 w-full" onClick={() => void trySignOut()}>
+          <button type="button" className="btn-quiet mt-2 w-full" onClick={() => void trySignOut()}>
             Sign out
           </button>
         )}
