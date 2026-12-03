@@ -7,6 +7,7 @@ import { flush, setAfterSync } from '@/lib/offline/sync'
 import { pendingCount } from '@/lib/offline/store'
 import { syncSubscription } from '@/lib/push'
 import { useNotificationRealtime } from '@/features/notifications/api'
+import { AppTour } from '@/components/AppTour'
 
 const icon = { viewBox: '0 0 32 32', width: 26, height: 26, fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
@@ -134,6 +135,7 @@ export default function AppShell() {
         <Outlet />
       </main>
 
+      <AppTour/>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <ul className="mx-auto grid max-w-xl grid-cols-5">
           {TABS.map((t) => (
