@@ -4,16 +4,17 @@ import { describeWellness, MAIN_MEALS, MEAL_LABEL, MOODS, WELLNESS } from '@/lib
 import type { ShareMetric } from '@/lib/partner'
 import type { DayData, Goals, PeriodRow } from '@/features/tracking/api'
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
-      <dt className="font-semibold">{label}</dt>
-      <dd className="max-w-[65%] text-right text-sm text-ink-soft">{children}</dd>
+    <div className="rounded-2xl bg-chalk/80 p-3">
+      <dt className="text-xs font-semibold text-ink-mute">{label}</dt>
+      <dd className="mt-1 text-sm font-bold text-ink">{value}</dd>
+      {sub && <p className="mt-0.5 truncate text-xs text-ink-soft">{sub}</p>}
     </div>
   )
 }
 
-const NotShared = () => <span className="text-ink-mute">Not shared</span>
+const NotShared = () => <span className="font-medium text-ink-mute">Not shared</span>
 
 interface Props {
   date: string
@@ -29,7 +30,7 @@ interface Props {
   periods: PeriodRow[] | undefined
 }
 
-/** A read-only list of one person's day. Anything they don't share shows as "Not shared". */
+/** A compact read-only summary of one person's day. Anything they don't share shows as "Not shared". */
 export function DaySummary({ date, data: d, goals: g, latest, shared, tracksPeriods, periods }: Props) {
   const can = (m: ShareMetric) => shared === null || Boolean(shared[m])
   const mood = MOODS.find((m) => m.value === d.mood?.mood)
@@ -37,91 +38,125 @@ export function DaySummary({ date, data: d, goals: g, latest, shared, tracksPeri
   const wellnessLogged = WELLNESS.filter((m) => d.wellness[m.key] !== undefined)
   const n = (v: number) => v.toLocaleString('en-IN')
 
+  const meals = [...MAIN_MEALS, 'snack' as const].flatMap((type) =>
+    d.food
+      .filter((f) => f.meal_type === type)
+      .map((f) => ({
+        id: f.id,
+        text: `${MEAL_LABEL[type]}: ${f.ate ? (f.note ?? 'Ate') : 'Skipped'}`,
+      })),
+  )
+
   return (
-    <dl className="divide-y divide-ink/10">
-      <Row label="Water">{!can('water') ? <NotShared /> : g.water ? `${n(d.waterMl)} / ${n(g.water)} ml` : `${n(d.waterMl)} ml`}</Row>
+    <div className="space-y-3">
+      {/* 2x2 primary metric tiles */}
+      <dl className="grid grid-cols-2 gap-2.5">
+        <StatTile
+          label="Water"
+          value={!can('water') ? <NotShared /> : `${n(d.waterMl)} ml`}
+          sub={can('water') && g.water ? `of ${n(g.water)} ml` : undefined}
+        />
 
-      <Row label="Steps">{!can('steps') ? <NotShared /> : d.steps === null ? 'Not logged' : g.steps ? `${n(d.steps)} / ${n(g.steps)}` : n(d.steps)}</Row>
+        <StatTile
+          label="Steps"
+          value={!can('steps') ? <NotShared /> : d.steps === null ? <span className="font-medium text-ink-mute">Not logged</span> : n(d.steps)}
+          sub={can('steps') && d.steps !== null && g.steps ? `of ${n(g.steps)}` : undefined}
+        />
 
-      <Row label="Weight">
-        {!can('weight') ? (
-          <NotShared />
-        ) : latest ? (
-          <>
-            {latest.weight_kg} kg{latest.log_date !== date && <> (logged {formatShort(latest.log_date)})</>}
-            {g.weight && <> · target {g.weight.target} kg</>}
-          </>
-        ) : (
-          'Not logged'
-        )}
-      </Row>
+        <StatTile
+          label="Weight"
+          value={!can('weight') ? <NotShared /> : latest ? `${latest.weight_kg} kg` : <span className="font-medium text-ink-mute">Not logged</span>}
+          sub={
+            can('weight') && latest
+              ? [
+                  g.weight ? `target ${g.weight.target} kg` : null,
+                  latest.log_date !== date ? formatShort(latest.log_date) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              : undefined
+          }
+        />
 
-      <Row label="Mood">
-        {!can('mood') ? (
-          <NotShared />
-        ) : mood && d.mood ? (
-          <>
-            <span aria-hidden="true">{mood.emoji} </span>
-            {mood.label}
-            {d.mood.tags.length > 0 && <span className="block">{d.mood.tags.join(', ')}</span>}
-            {d.mood.note && <span className="block">{d.mood.note}</span>}
-          </>
-        ) : (
-          'Not logged'
-        )}
-      </Row>
+        <StatTile
+          label="Mood"
+          value={
+            !can('mood') ? (
+              <NotShared />
+            ) : mood && d.mood ? (
+              <>
+                <span aria-hidden="true">{mood.emoji} </span>
+                {mood.label}
+              </>
+            ) : (
+              <span className="font-medium text-ink-mute">Not logged</span>
+            )
+          }
+          sub={
+            can('mood') && d.mood
+              ? [d.mood.tags.join(', '), d.mood.note].filter(Boolean).join(' · ') || undefined
+              : undefined
+          }
+        />
+      </dl>
 
-      <Row label="Meals">
-        {!can('food') ? (
-          <NotShared />
-        ) : d.food.length === 0 ? (
-          'Nothing logged'
-        ) : (
-          <ul className="space-y-0.5">
-            {[...MAIN_MEALS, 'snack' as const].flatMap((type) =>
-              d.food
-                .filter((f) => f.meal_type === type)
-                .map((f) => (
-                  <li key={f.id}>
-                    {MEAL_LABEL[type]}: {f.ate ? (f.note ?? 'Ate') : 'Skipped'}
-                  </li>
-                )),
-            )}
-          </ul>
-        )}
-      </Row>
-
-      {tracksPeriods && (
-        <Row label="Period">
-          {!can('periods') ? (
+      {/* Compact secondary details */}
+      <div className="space-y-2.5 border-t border-ink/10 pt-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-ink">Meals</span>
+          {!can('food') ? (
             <NotShared />
-          ) : periods === undefined ? (
-            'Loading'
-          ) : inPeriod ? (
-            <>
-              Day {daysBetween(inPeriod.start_date, date) + 1}
-              {inPeriod.flow ? `, ${inPeriod.flow} flow` : ''}
-              {inPeriod.symptoms.length > 0 && <span className="block">{inPeriod.symptoms.join(', ')}</span>}
-            </>
+          ) : meals.length === 0 ? (
+            <span className="text-ink-mute">Nothing logged</span>
           ) : (
-            'Not on a period'
+            <ul className="flex w-full flex-wrap gap-1.5">
+              {meals.map((meal) => (
+                <li key={meal.id} className="rounded-full bg-chalk px-3 py-1 text-xs font-medium text-ink-soft">
+                  {meal.text}
+                </li>
+              ))}
+            </ul>
           )}
-        </Row>
-      )}
+        </div>
 
-      <Row label="More details">
-        {!can('wellness') ? (
-          <NotShared />
-        ) : wellnessLogged.length === 0 ? (
-          'Nothing logged'
-        ) : (
-          <ul className="space-y-0.5">
-            {wellnessLogged.map((m) => (
-              <li key={m.key}>{describeWellness(m, d.wellness[m.key])}</li>
-            ))}
-          </ul>
+        {tracksPeriods && (
+          <div className="flex items-start justify-between gap-3 border-t border-ink/10 pt-2.5">
+            <span className="font-semibold text-ink">Period</span>
+            <span className="text-right text-ink-soft">
+              {!can('periods') ? (
+                <NotShared />
+              ) : periods === undefined ? (
+                'Loading'
+              ) : inPeriod ? (
+                <>
+                  Day {daysBetween(inPeriod.start_date, date) + 1}
+                  {inPeriod.flow ? `, ${inPeriod.flow} flow` : ''}
+                  {inPeriod.symptoms.length > 0 && <span className="block text-xs text-ink-mute">{inPeriod.symptoms.join(', ')}</span>}
+                </>
+              ) : (
+                <span className="text-ink-mute">Not on a period</span>
+              )}
+            </span>
+          </div>
         )}
-      </Row>
-    </dl>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-2.5">
+          <span className="font-semibold text-ink">More details</span>
+          {!can('wellness') ? (
+            <NotShared />
+          ) : wellnessLogged.length === 0 ? (
+            <span className="text-ink-mute">Nothing logged</span>
+          ) : (
+            <ul className="flex w-full flex-wrap gap-1.5">
+              {wellnessLogged.map((m) => (
+                <li key={m.key} className="rounded-full bg-chalk px-3 py-1 text-xs font-medium text-ink-soft">
+                  {describeWellness(m, d.wellness[m.key])}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
