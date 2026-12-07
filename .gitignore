@@ -6,6 +6,7 @@ dist
 .vercel
 *.log
 .DS_Store
+.vscode/
 
 # Supabase CLI temp files
 supabase/.temp/
