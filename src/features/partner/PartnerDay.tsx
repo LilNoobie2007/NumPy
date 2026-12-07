@@ -41,9 +41,10 @@ export function PartnerDay({ partner }: { partner: Partner }) {
       : null
 
   const pct = (shared: boolean | undefined, v: number) => (shared ? `${Math.round(v * 100)}%` : 'Not shared')
+  const barWidth = (shared: boolean | undefined, v: number) => `${shared ? Math.min(100, Math.round(v * 100)) : 0}%`
 
   return (
-    <section aria-label={`${who}'s log`} className="space-y-4">
+    <section aria-label={`${who}'s log`} className="space-y-3">
       <DayNav
         label={dayLabel(date, today)}
         canBack={offset < MAX_BACKFILL_DAYS}
@@ -71,35 +72,52 @@ export function PartnerDay({ partner }: { partner: Partner }) {
         </div>
       )}
 
-      {!ready && !failed && <div role="status" aria-busy="true" aria-label={`Loading ${who}'s day`} className="h-64 animate-pulse rounded-3xl bg-ink/5" />}
+      {!ready && !failed && <div role="status" aria-busy="true" aria-label={`Loading ${who}'s day`} className="h-56 animate-pulse rounded-3xl bg-ink/5" />}
 
       {ready && s && d && g && rings && (
         <>
-          <div className="rounded-blob bg-night p-5 text-white">
-            <div className="flex justify-center py-1">
-              <TripleHeart steps={rings.steps} water={rings.water} weight={rings.weight} size={190} className="text-white" />
+          <div className="flex items-center gap-4 rounded-blob bg-night p-4 text-white">
+            <div className="shrink-0">
+              <TripleHeart steps={rings.steps} water={rings.water} weight={rings.weight} size={116} className="text-white" />
             </div>
-            <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs text-white/80">
+            <dl className="min-w-0 flex-1 space-y-2.5 text-xs">
               <div>
-                <dt className="font-semibold text-marigold">Steps</dt>
-                <dd className="mt-0.5">{pct(s.steps, rings.steps)}</dd>
+                <div className="flex items-center justify-between">
+                  <dt className="font-semibold text-marigold">Steps</dt>
+                  <dd className="text-white/85">{pct(s.steps, rings.steps)}</dd>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <div className="h-full rounded-full bg-marigold transition-all" style={{ width: barWidth(s.steps, rings.steps) }} />
+                </div>
               </div>
+
               <div>
-                <dt className="font-semibold text-sea">Water</dt>
-                <dd className="mt-0.5">{pct(s.water, rings.water)}</dd>
+                <div className="flex items-center justify-between">
+                  <dt className="font-semibold text-sea">Water</dt>
+                  <dd className="text-white/85">{pct(s.water, rings.water)}</dd>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <div className="h-full rounded-full bg-sea transition-all" style={{ width: barWidth(s.water, rings.water) }} />
+                </div>
               </div>
+
               <div>
-                <dt className="font-semibold text-[#B7A2FF]">Weight</dt>
-                <dd className="mt-0.5">{pct(s.weight, rings.weight)}</dd>
+                <div className="flex items-center justify-between">
+                  <dt className="font-semibold text-[#B7A2FF]">Weight</dt>
+                  <dd className="text-white/85">{pct(s.weight, rings.weight)}</dd>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <div className="h-full rounded-full bg-[#B7A2FF] transition-all" style={{ width: barWidth(s.weight, rings.weight) }} />
+                </div>
               </div>
             </dl>
           </div>
 
-          <div className="card">
+          <div className="card !p-4">
             <DaySummary date={date} today={today} data={d} goals={g} latest={latest.data ?? null} shared={s} tracksPeriods={partner.tracksPeriods} periods={periods.data} />
           </div>
 
-          <p className="text-center text-sm text-ink-mute">Read only. Updates appear here as {who} logs.</p>
+          <p className="text-center text-xs text-ink-mute">Read only · Updates live as {who} logs.</p>
         </>
       )}
     </section>
