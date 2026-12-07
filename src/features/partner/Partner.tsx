@@ -6,6 +6,38 @@ import { PartnerDay } from '@/features/partner/PartnerDay'
 import { SharingSection } from '@/features/partner/SharingSection'
 import { usePartner, useLinkRealtime, usePartnerActions, type Partner as PartnerInfo } from '@/features/partner/api'
 
+function SegmentedSwitch<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T
+  onChange: (next: T) => void
+  options: readonly { value: T; label: string }[]
+}) {
+  return (
+    <div role="tablist" className="grid grid-cols-2 gap-1 rounded-full border border-ink/10 bg-surface p-1">
+      {options.map((opt) => {
+        const active = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(opt.value)}
+            className={`min-h-[40px] truncate rounded-full px-3 text-sm font-semibold transition active:scale-[0.98] ${
+              active ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft hover:text-ink'
+            }`}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function Partner() {
   // Poll gently as well as listening, so a code redeemed on another device flips this screen quickly.
   const partner = usePartner(15_000)
@@ -29,32 +61,70 @@ export default function Partner() {
 }
 
 function UnlinkedView() {
+  const [tab, setTab] = useState<'link' | 'privacy'>('link')
+
   return (
     <div className="space-y-4">
       <header>
         <h1 className="text-3xl font-extrabold">Link your partner</h1>
-        <p className="mt-1 text-ink-soft">One of you makes a code and the other enters it. Each code works once and lasts 2 hours.</p>
+        <p className="mt-1 text-sm text-ink-soft">One of you makes a code and the other enters it. Each code works once and lasts 2 hours.</p>
       </header>
-      <ShareCodeCard />
-      <EnterCodeCard />
-      <SharingSection partnerName={null} />
+
+      <SegmentedSwitch
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'link', label: 'Link up' },
+          { value: 'privacy', label: 'Privacy' },
+        ]}
+      />
+
+      {tab === 'link' ? (
+        <div className="space-y-4">
+          <ShareCodeCard />
+          <EnterCodeCard />
+        </div>
+      ) : (
+        <SharingSection partnerName={null} />
+      )}
     </div>
   )
 }
 
 function LinkedView({ partner }: { partner: PartnerInfo }) {
+  const [tab, setTab] = useState<'day' | 'sharing'>('day')
+  const firstName = partner.name ? partner.name.split(' ')[0] : 'Partner'
+
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="text-3xl font-extrabold">{partner.name ?? 'Your partner'}</h1>
-        <p className="mt-1 text-ink-soft">
-          Linked since {formatShort(todayISO(new Date(partner.linkedAt)))}
-          {partner.name === null && ' · They haven\'t finished setting up yet.'}
+    <div className="space-y-3.5">
+      <header className="flex items-baseline justify-between gap-2">
+        <h1 className="truncate text-3xl font-extrabold">{partner.name ?? 'Your partner'}</h1>
+        <p className="shrink-0 text-xs font-medium text-ink-mute">
+          Linked {formatShort(todayISO(new Date(partner.linkedAt)))}
         </p>
       </header>
-      <PartnerDay partner={partner} />
-      <SharingSection partnerName={partner.name} />
-      <UnlinkCard partner={partner} />
+
+      {partner.name === null && (
+        <p className="text-sm text-ink-soft">They haven't finished setting up yet.</p>
+      )}
+
+      <SegmentedSwitch
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'day', label: `${firstName}'s day` },
+          { value: 'sharing', label: 'Sharing & link' },
+        ]}
+      />
+
+      {tab === 'day' ? (
+        <PartnerDay partner={partner} />
+      ) : (
+        <div className="space-y-4">
+          <SharingSection partnerName={partner.name} />
+          <UnlinkCard partner={partner} />
+        </div>
+      )}
     </div>
   )
 }
@@ -89,7 +159,7 @@ function UnlinkCard({ partner }: { partner: PartnerInfo }) {
         <button type="button" className="btn-primary mt-5 w-full" onClick={() => void confirm()} disabled={busy}>
           {busy ? 'Unlinking' : `Unlink from ${who}`}
         </button>
-        <button type="button" className="link-action mt-2 w-full text-center" onClick={() => setOpen(false)}>
+        <button type="button" className="btn-quiet mt-2 w-full" onClick={() => setOpen(false)}>
           Keep linked
         </button>
       </Sheet>
