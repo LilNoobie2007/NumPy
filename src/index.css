@@ -105,10 +105,9 @@
     @apply inline-flex min-h-[44px] items-center justify-center rounded-full border-2 border-ink/15 bg-surface px-4 text-sm font-semibold text-ink transition hover:border-ink active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-chalk;
   }
 
-  .link-action {
-    @apply min-h-[44px] text-sm font-semibold text-ink underline underline-offset-4 hover:text-ink-soft disabled:pointer-events-none disabled:opacity-50;
+.link-action {
+    @apply inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-ink/15 bg-ink/[0.06] px-4 text-sm font-semibold text-ink no-underline transition hover:border-ink/35 hover:bg-ink/10 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
-
   .field-label {
     @apply mb-1.5 block text-sm font-semibold text-ink;
   }
