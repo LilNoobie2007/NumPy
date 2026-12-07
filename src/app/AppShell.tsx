@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef, type ReactNode, type RefObject, type TouchEvent } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { OfflineBanner } from '@/components/OfflineBanner'
@@ -65,6 +65,22 @@ const TABS: { to: string; label: string; end?: boolean; icon: ReactNode }[] = [
   },
 ]
 
+const EDGE_GUARD_PX = 24
+const SWIPE_MIN_PX = 65
+const SWIPE_MAX_MS = 650
+
+function hasHorizontalScroller(target: EventTarget | null, stopAt: HTMLElement | null): boolean {
+  let el = target instanceof HTMLElement ? target : null
+  while (el && el !== stopAt) {
+    const style = window.getComputedStyle(el)
+    if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 4) {
+      return true
+    }
+    el = el.parentElement
+  }
+  return false
+}
+
 /** Things that run quietly while the app is open. Lives inside ToastProvider so it can show toasts. */
 function Background() {
   const qc = useQueryClient()
@@ -123,19 +139,80 @@ function useRouteAnnouncement(main: RefObject<HTMLElement | null>) {
 
 export default function AppShell() {
   const main = useRef<HTMLElement>(null)
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const touchStart = useRef<{ x: number; y: number; time: number } | null>(null)
+
   useRouteAnnouncement(main)
+
+  function onTouchStart(e: TouchEvent<HTMLElement>) {
+    if (e.touches.length !== 1) {
+      touchStart.current = null
+      return
+    }
+    // Keep Settings sub-pages focused without accidentally swiping to another tab.
+    if (pathname === '/app/settings' && search.includes('section=')) {
+      touchStart.current = null
+      return
+    }
+    const target = e.target as HTMLElement | null
+    if (target?.closest('input, textarea, select, [role="slider"], [role="dialog"], [data-no-swipe]')) {
+      touchStart.current = null
+      return
+    }
+    const t = e.touches[0]
+    if (t.clientX < EDGE_GUARD_PX || t.clientX > window.innerWidth - EDGE_GUARD_PX) {
+      touchStart.current = null
+      return
+    }
+    if (hasHorizontalScroller(e.target, main.current)) {
+      touchStart.current = null
+      return
+    }
+    touchStart.current = { x: t.clientX, y: t.clientY, time: Date.now() }
+  }
+
+  function onTouchEnd(e: TouchEvent<HTMLElement>) {
+    const start = touchStart.current
+    touchStart.current = null
+    if (!start || e.changedTouches.length !== 1) return
+
+    const dt = Date.now() - start.time
+    if (dt > SWIPE_MAX_MS) return
+
+    const t = e.changedTouches[0]
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return
+
+    const idx = TABS.findIndex((tab) => tab.to === pathname)
+    if (idx === -1) return
+
+    const nextIdx = dx < 0 ? idx + 1 : idx - 1
+    if (nextIdx >= 0 && nextIdx < TABS.length) {
+      navigate(TABS[nextIdx].to)
+    }
+  }
+
   return (
     <ToastProvider>
       <Background />
       <a href="#main" className="btn-ink sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]">
         Skip to content
       </a>
-      <main id="main" ref={main} tabIndex={-1} className="mx-auto min-h-[100dvh] w-full max-w-xl px-4 pb-28 pt-3 outline-none sm:px-6">
+      <main
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        className="mx-auto min-h-[100dvh] w-full max-w-xl px-4 pb-28 pt-3 outline-none sm:px-6"
+      >
         <OfflineBanner />
         <Outlet />
       </main>
 
-      <AppTour/>
+      <AppTour />
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <ul className="mx-auto grid max-w-xl grid-cols-5">
           {TABS.map((t) => (
