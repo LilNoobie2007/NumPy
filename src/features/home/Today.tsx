@@ -2,26 +2,28 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '@/app/useProfile'
 import { DayNav } from '@/components/DayNav'
+import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toast'
 import { TripleHeart } from '@/components/TripleHeart'
 import { heartBurst } from '@/lib/confetti'
 import { addDaysISO, dayLabel, todayISO } from '@/lib/dates'
 import { MAX_BACKFILL_DAYS } from '@/lib/metrics'
+import { describePrediction, predictPeriod } from '@/lib/periodPrediction'
 import { ratio, streak, weightRatio } from '@/lib/progress'
-import { usePartner } from '@/features/partner/api'
 import { useUnreadCount } from '@/features/notifications/api'
+import { usePartner } from '@/features/partner/api'
 import { useActions, useDay, useGoals, useHistory, useLatestWeight, usePeriods } from '@/features/tracking/api'
 import { MealsCard } from '@/features/tracking/MealsCard'
 import { MoodCard } from '@/features/tracking/MoodCard'
 import { MoreMetricsCard } from '@/features/tracking/MoreMetricsCard'
 import { PeriodCard } from '@/features/tracking/PeriodCard'
-import { describePrediction, predictPeriod } from '@/lib/periodPrediction'
 import { StepsCard, WeightCard } from '@/features/tracking/StepsWeightCards'
 import { WaterCard } from '@/features/tracking/WaterCard'
 
 type RingKey = 'water' | 'steps' | 'weight'
 const RING_NAME: Record<RingKey, string> = { water: 'Water', steps: 'Steps', weight: 'Weight' }
 const HISTORY_DAYS = 60
+const WHATS_NEW_KEY = 'numpy_whats_new_cycle_v1'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -32,6 +34,8 @@ export default function Today() {
   const { data: profile } = useProfile()
   const toast = useToast()
   const [offset, setOffset] = useState(0) // days back from today
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
+  const [openPastSignal, setOpenPastSignal] = useState(0)
   const today = todayISO()
   const date = addDaysISO(today, -offset)
 
@@ -44,6 +48,28 @@ export default function Today() {
   const unread = useUnreadCount().data ?? 0
   const actions = useActions(date)
 
+  useEffect(() => {
+    if (!profile?.tracks_periods) return
+    try {
+      if (!localStorage.getItem(WHATS_NEW_KEY)) {
+        const t = window.setTimeout(() => setWhatsNewOpen(true), 600)
+        return () => window.clearTimeout(t)
+      }
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [profile?.tracks_periods])
+
+  function dismissWhatsNew(openPast = false) {
+    setWhatsNewOpen(false)
+    try {
+      localStorage.setItem(WHATS_NEW_KEY, '1')
+    } catch {
+      // Ignore storage access issues
+    }
+    if (openPast) setOpenPastSignal((n) => n + 1)
+  }
+
   const periodHint = useMemo(() => {
     if (!profile?.period_predictions || !periods.data) return null
     const p = predictPeriod(periods.data.map((r) => r.start_date))
@@ -54,13 +80,14 @@ export default function Today() {
   const d = day.data
   const ready = Boolean(g && d && !latest.isLoading)
 
-  const rings = ready && g && d
-    ? {
-        water: ratio(d.waterMl, g.water),
-        steps: ratio(d.steps, g.steps),
-        weight: weightRatio(latest.data?.weight_kg ?? null, g.weight),
-      }
-    : null
+  const rings =
+    ready && g && d
+      ? {
+          water: ratio(d.waterMl, g.water),
+          steps: ratio(d.steps, g.steps),
+          weight: weightRatio(latest.data?.weight_kg ?? null, g.weight),
+        }
+      : null
 
   // Burst when a ring becomes full because of something the person just did. Loading a day that is
   // already complete, or switching days, never triggers it.
@@ -176,7 +203,9 @@ export default function Today() {
           <WeightCard latest={latest.data ?? null} dayWeight={d.weightKg} goal={g.weight} date={date} actions={actions} />
           <MealsCard food={d.food} actions={actions} />
           <MoodCard mood={d.mood} actions={actions} />
-          {profile?.tracks_periods && periods.data && <PeriodCard periods={periods.data} actions={actions} prediction={periodHint} />}
+          {profile?.tracks_periods && periods.data && (
+            <PeriodCard periods={periods.data} actions={actions} prediction={periodHint} openPastSignal={openPastSignal} />
+          )}
           <MoreMetricsCard wellness={d.wellness} actions={actions} />
           {partner.data === null && (
             <section className="card" aria-labelledby="nudge-heading">
@@ -191,6 +220,25 @@ export default function Today() {
           )}
         </>
       )}
+
+      <Sheet open={whatsNewOpen} onClose={() => dismissWhatsNew(false)} title="New: Past periods & ovulation ✨">
+        <div className="space-y-3 text-sm text-ink-soft">
+          <p>Make your cycle predictions smarter from day one:</p>
+          <ul className="space-y-2 rounded-2xl bg-chalk/70 p-3.5 text-ink">
+            <li>• <strong>Log past periods</strong> up to 12 months back in one go.</li>
+            <li>• <strong>Ovulation tracking</strong> — enter your date or let NumPy auto-estimate it from your cycles.</li>
+            <li>• <strong>Color-coded calendar</strong> for logged periods, predictions &amp; ovulation days.</li>
+          </ul>
+          <div className="grid gap-2 pt-2">
+            <button type="button" className="btn-primary w-full" onClick={() => dismissWhatsNew(true)}>
+              Log past periods now
+            </button>
+            <button type="button" className="btn-quiet w-full" onClick={() => dismissWhatsNew(false)}>
+              Maybe later
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </div>
   )
 }
