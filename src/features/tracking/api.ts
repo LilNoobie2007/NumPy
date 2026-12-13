@@ -37,6 +37,7 @@ export interface PeriodRow {
   id: string
   start_date: string
   end_date: string | null
+  ovulation_date: string | null
   flow: Flow | null
   symptoms: string[]
 }
@@ -159,10 +160,10 @@ export function usePeriodsOf(uid: string, enabled: boolean, refetchInterval?: nu
     queryFn: async (): Promise<PeriodRow[]> => {
       const { data, error } = await supabase
         .from('period_logs')
-        .select('id,start_date,end_date,flow,symptoms')
+        .select('id,start_date,end_date,ovulation_date,flow,symptoms')
         .eq('user_id', uid)
         .order('start_date', { ascending: false })
-        .limit(12)
+        .limit(24)
       if (error) throw error
       return (data ?? []) as PeriodRow[]
     },
@@ -320,16 +321,57 @@ export function useActions(date: string) {
       },
 
       // ── periods ──
-      startPeriod: (a: { start: string; flow: Flow | null; symptoms: string[] }) => {
+      startPeriod: (a: { start: string; flow: Flow | null; symptoms: string[]; ovulationDate?: string | null }) => {
         const id = crypto.randomUUID()
         const symptoms = a.symptoms.slice(0, 12)
-        patchPeriods((rows) => [{ id, start_date: a.start, end_date: null, flow: a.flow, symptoms }, ...rows])
-        return run(() => supabase.from('period_logs').insert({ id, user_id: uid, start_date: a.start, flow: a.flow, symptoms }))
+        const ovulation_date = a.ovulationDate || null
+        patchPeriods((rows) =>
+          [{ id, start_date: a.start, end_date: null, ovulation_date, flow: a.flow, symptoms }, ...rows].sort((x, y) =>
+            y.start_date.localeCompare(x.start_date),
+          ),
+        )
+        return run(() =>
+          supabase.from('period_logs').insert({ id, user_id: uid, start_date: a.start, ovulation_date, flow: a.flow, symptoms }),
+        )
       },
-      updatePeriod: (id: string, a: { flow: Flow | null; symptoms: string[] }) => {
+      logPastPeriod: (a: { start: string; end: string; ovulationDate?: string | null; flow: Flow | null; symptoms: string[] }) => {
+        const id = crypto.randomUUID()
         const symptoms = a.symptoms.slice(0, 12)
-        patchPeriods((rows) => rows.map((r) => (r.id === id ? { ...r, flow: a.flow, symptoms } : r)))
-        return run(() => supabase.from('period_logs').update({ flow: a.flow, symptoms }).eq('id', id).eq('user_id', uid))
+        const ovulation_date = a.ovulationDate || null
+        patchPeriods((rows) =>
+          [{ id, start_date: a.start, end_date: a.end, ovulation_date, flow: a.flow, symptoms }, ...rows].sort((x, y) =>
+            y.start_date.localeCompare(x.start_date),
+          ),
+        )
+        return run(() =>
+          supabase
+            .from('period_logs')
+            .insert({ id, user_id: uid, start_date: a.start, end_date: a.end, ovulation_date, flow: a.flow, symptoms }),
+        )
+      },
+      updatePeriod: (id: string, a: { flow: Flow | null; symptoms: string[]; ovulationDate?: string | null; endDate?: string | null }) => {
+        const symptoms = a.symptoms.slice(0, 12)
+        const patch: Record<string, unknown> = { flow: a.flow, symptoms }
+        if (a.ovulationDate !== undefined) patch.ovulation_date = a.ovulationDate
+        if (a.endDate !== undefined) patch.end_date = a.endDate
+        patchPeriods((rows) =>
+          rows.map((r) =>
+            r.id === id
+              ? {
+                  ...r,
+                  flow: a.flow,
+                  symptoms,
+                  ovulation_date: a.ovulationDate !== undefined ? a.ovulationDate : r.ovulation_date,
+                  end_date: a.endDate !== undefined ? a.endDate : r.end_date,
+                }
+              : r,
+          ),
+        )
+        return run(() => supabase.from('period_logs').update(patch).eq('id', id).eq('user_id', uid))
+      },
+      deletePeriod: (id: string) => {
+        patchPeriods((rows) => rows.filter((r) => r.id !== id))
+        return run(() => supabase.from('period_logs').delete().eq('id', id).eq('user_id', uid))
       },
       // The database caps a period at 15 days, so a forgotten one ends at day 15 at the latest.
       endPeriod: (id: string, start: string) => {
@@ -337,7 +379,6 @@ export function useActions(date: string) {
         patchPeriods((rows) => rows.map((r) => (r.id === id ? { ...r, end_date: end } : r)))
         return run(() => supabase.from('period_logs').update({ end_date: end }).eq('id', id).eq('user_id', uid))
       },
-
       // ── extra wellness metrics: a number saves it, null removes it ──
       saveWellness: (changes: Record<string, number | null>) => {
         const upserts = Object.entries(changes)

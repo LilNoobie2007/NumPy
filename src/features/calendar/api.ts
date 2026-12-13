@@ -35,7 +35,7 @@ export function useCalendarMonth(userId: string, month: string, withPeriods: boo
       if (withPeriods) {
         const p = await supabase
           .from('period_logs')
-          .select('id,start_date,end_date,flow,symptoms')
+          .select('id,start_date,end_date,ovulation_date,flow,symptoms')
           .eq('user_id', userId)
           .lte('start_date', last)
           .or(`end_date.gte.${first},end_date.is.null`)
