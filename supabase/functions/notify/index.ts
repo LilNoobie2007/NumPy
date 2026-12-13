@@ -33,14 +33,14 @@ function ensureVapid(): string | null {
 }
 
 const TITLES: Record<string, string> = {
-  water: 'Paani Break 💧',
+  water: 'Paani Piyo Cutie 💧',
   steps: 'Chalo Walk Pe 👟',
-  weight: 'Scale Check ⚖️',
+  weight: 'Morning Check-in ☀️',
   food: 'Khaana Khaaya? 🍽️',
   mood: 'Dil Ka Haal ✨',
-  period: 'Cycle Check ❤️',
+  period: 'Care Check-in ❤️',
   goals: 'Goal Done 🔥',
-  partner: 'Partner Alert 💌',
+  partner: 'Sweet Update 💌',
 }
 
 const CORS = {
@@ -132,7 +132,7 @@ async function sendTest(authHeader: string): Promise<Response> {
   if (!uid) return json({ error: 'not_authenticated' }, 401)
 
   const key = `t:${Math.floor(Date.now() / 60000)}`
-  const body = 'This is a test from NumPy. If you can read this, reminders will reach you.'
+  const body = 'Sab set hai! Ab se tumhare pyaare (aur thode naughty) reminders yahin aayenge ✨'
   const { data: row, error } = await admin
     .from('notifications')
     .insert({ user_id: uid, category: 'goals', kind: 'test', body, push: false, dedupe_key: key })

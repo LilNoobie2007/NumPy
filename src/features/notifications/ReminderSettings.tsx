@@ -105,8 +105,8 @@ export function ReminderSettings() {
           <legend className="sr-only">Reminder style</legend>
           {(
             [
-              { value: 'roast', title: 'Roast me', example: `Oye ${profile.name}, hawa aur chai pe zinda rehne ka plan hai kya? Khaana log karo 👀` },
-              { value: 'gentle', title: 'Keep it gentle', example: `Khaana khaaya ${profile.name}? Ek proper break lo, aaram se khaao aur log kar dena.` },
+              { value: 'roast', title: 'Roast me', example: `Khaana khaaya ${profile.name}, ya aaj sirf mera dimaag khaane ka plan hai? 🍽️😉` },
+              { value: 'gentle', title: 'Keep it gentle', example: `Paani piya ${profile.name}? Glow sirf filter se nahi aata, ek pyaara sa sip le lo 💧✨` },
             ] as const
           ).map((opt) => (
             <label key={opt.value} className="block cursor-pointer">
