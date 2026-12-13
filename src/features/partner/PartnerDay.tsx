@@ -3,6 +3,7 @@ import { DayNav } from '@/components/DayNav'
 import { TripleHeart } from '@/components/TripleHeart'
 import { addDaysISO, dayLabel, todayISO } from '@/lib/dates'
 import { MAX_BACKFILL_DAYS } from '@/lib/metrics'
+import { partnerCareCue } from '@/lib/periodPrediction'
 import { ratio, weightRatio } from '@/lib/progress'
 import { DaySummary } from '@/features/partner/DaySummary'
 import { usePartnerRealtime, usePartnerSharing, type Partner } from '@/features/partner/api'
@@ -42,6 +43,7 @@ export function PartnerDay({ partner }: { partner: Partner }) {
 
   const pct = (shared: boolean | undefined, v: number) => (shared ? `${Math.round(v * 100)}%` : 'Not shared')
   const barWidth = (shared: boolean | undefined, v: number) => `${shared ? Math.min(100, Math.round(v * 100)) : 0}%`
+  const careCue = offset === 0 && periodsShared ? partnerCareCue(periods.data, today, who) : null
 
   return (
     <section aria-label={`${who}'s log`} className="space-y-3">
@@ -76,6 +78,13 @@ export function PartnerDay({ partner }: { partner: Partner }) {
 
       {ready && s && d && g && rings && (
         <>
+          {careCue && (
+            <div className="rounded-2xl border border-heart-deep/25 bg-heart-soft/70 px-4 py-3 text-sm">
+              <p className="font-bold text-heart-dark">{careCue.title}</p>
+              <p className="mt-0.5 text-ink-soft">{careCue.body}</p>
+            </div>
+          )}
+
           <div className="flex items-center gap-4 rounded-blob bg-night p-4 text-white">
             <div className="shrink-0">
               <TripleHeart steps={rings.steps} water={rings.water} weight={rings.weight} size={116} className="text-white" />
