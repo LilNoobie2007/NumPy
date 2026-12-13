@@ -6,7 +6,7 @@ import { RING_COLORS } from '@/components/TripleHeart'
 import { addMonths, computeRings, countMet, MAX_MONTHS_BACK, monthCells, monthDates, monthOf, monthRange, periodDays, weekdayLabels, type DayRings } from '@/lib/calendar'
 import { formatDay, parseISO, todayISO } from '@/lib/dates'
 import type { ShareMetric } from '@/lib/partner'
-import { predictedDays, predictPeriod } from '@/lib/periodPrediction'
+import { ovulationForRange, predictedDays, predictPeriod } from '@/lib/periodPrediction'
 import { useCalendarMonth } from '@/features/calendar/api'
 import { DaySheet } from '@/features/calendar/DaySheet'
 import { usePartner, usePartnerRealtime, usePartnerSharing } from '@/features/partner/api'
@@ -22,19 +22,19 @@ interface CellProps {
   rings: DayRings | undefined
   can: (m: ShareMetric) => boolean
   isPeriod: boolean
-  /** a forecast period day (an estimate, only ever shown on your own calendar) */
   isPredicted: boolean
+  ovulation: 'logged' | 'estimated' | null
   onSelect: (date: string) => void
 }
 
-function DayCell({ date, today, rings, can, isPeriod, isPredicted, onSelect }: CellProps) {
+function DayCell({ date, today, rings, can, isPeriod, isPredicted, ovulation, onSelect }: CellProps) {
   const future = date > today
   const isToday = date === today
   const r = rings ?? { water: 0, steps: 0, weight: 0 }
 
   let label = formatDay(date)
   if (future) {
-    label += '. Not yet.'
+    label += '. Upcoming.'
   } else {
     const bits: string[] = []
     if (can('steps')) bits.push(`steps ${pct(r.steps)}`)
@@ -44,6 +44,23 @@ function DayCell({ date, today, rings, can, isPeriod, isPredicted, onSelect }: C
     if (isPeriod) label += ' Period day.'
   }
   if (isPredicted && !isPeriod) label += ' Period expected, an estimate.'
+  if (ovulation === 'logged') label += ' Ovulation logged.'
+  else if (ovulation === 'estimated') label += ' Ovulation expected, an estimate.'
+
+  const bgClass = isPeriod
+    ? 'bg-heart-soft'
+    : ovulation === 'logged'
+      ? 'bg-emerald-500/20'
+      : 'bg-chalk'
+
+  const outlineClass =
+    isPredicted && !isPeriod
+      ? 'outline-dashed outline-2 -outline-offset-2 outline-heart-deep'
+      : ovulation === 'estimated' && !isPeriod
+        ? 'outline-dashed outline-2 -outline-offset-2 outline-emerald-500'
+        : ''
+
+  const hasForecastMarker = (isPredicted && !isPeriod) || ovulation !== null
 
   return (
     <button
@@ -52,8 +69,8 @@ function DayCell({ date, today, rings, can, isPeriod, isPredicted, onSelect }: C
       onClick={() => onSelect(date)}
       aria-label={label}
       aria-current={isToday ? 'date' : undefined}
-      className={`relative flex w-full flex-col items-center rounded-xl pb-1 pt-0.5 transition ${isPeriod ? 'bg-heart-soft' : 'bg-chalk'} ${isPredicted && !isPeriod ? 'outline-dashed outline-2 -outline-offset-2 outline-heart-deep' : ''} ${isToday ? 'ring-2 ring-ink' : ''} ${
-        future ? 'opacity-35' : 'active:scale-95'
+      className={`relative flex w-full flex-col items-center rounded-xl pb-1 pt-0.5 transition ${bgClass} ${outlineClass} ${isToday ? 'ring-2 ring-ink' : ''} ${
+        future ? (hasForecastMarker ? 'opacity-80' : 'opacity-35') : 'active:scale-95'
       }`}
     >
       <span className="text-[11px] font-semibold leading-4 text-ink-soft">{Number(date.slice(8))}</span>
@@ -63,6 +80,14 @@ function DayCell({ date, today, rings, can, isPeriod, isPredicted, onSelect }: C
         <MiniHearts steps={can('steps') ? r.steps : 0} water={can('water') ? r.water : 0} weight={can('weight') ? r.weight : 0} size={34} />
       )}
       {isPeriod && <span aria-hidden="true" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-heart-deep" />}
+      {!isPeriod && ovulation && (
+        <span
+          aria-hidden="true"
+          className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${
+            ovulation === 'logged' ? 'bg-emerald-500' : 'border border-emerald-500 bg-transparent'
+          }`}
+        />
+      )}
     </button>
   )
 }
@@ -87,7 +112,6 @@ export default function Calendar() {
   const sharing = usePartnerSharing(viewingPartner ? personId : '')
   usePartnerRealtime(viewingPartner ? personId : '')
 
-  // For your own calendar everything is visible. For a partner, only what they share.
   const can = (m: ShareMetric) => !viewingPartner || Boolean(sharing.data?.[m])
   const tracksPeriods = viewingPartner ? Boolean(p?.tracksPeriods) : Boolean(profile?.tracks_periods)
   const withPeriods = tracksPeriods && can('periods')
@@ -109,17 +133,25 @@ export default function Calendar() {
     [withPeriods, cal.data, first, last, today],
   )
 
-  // Forecast days: your own calendar only, only if you turned predictions on.
-  const ownPeriods = usePeriods(!viewingPartner && Boolean(profile?.tracks_periods) && Boolean(profile?.period_predictions))
+  const ownPeriods = usePeriods(!viewingPartner && Boolean(profile?.tracks_periods))
+
   const predictedSet = useMemo(() => {
     if (viewingPartner || !profile?.tracks_periods || !profile.period_predictions || !ownPeriods.data) return new Set<string>()
-    const p = predictPeriod(ownPeriods.data.map((r) => r.start_date))
-    return p ? predictedDays(p, first, last, today) : new Set<string>()
+    const pred = predictPeriod(ownPeriods.data.map((r) => r.start_date))
+    return pred ? predictedDays(pred, first, last, today) : new Set<string>()
   }, [viewingPartner, profile?.tracks_periods, profile?.period_predictions, ownPeriods.data, first, last, today])
+
+  const ovulation = useMemo(() => {
+    if (viewingPartner || !profile?.tracks_periods || !ownPeriods.data) {
+      return { logged: new Set<string>(), estimated: new Set<string>(), next: null }
+    }
+    return ovulationForRange(ownPeriods.data, first, last, today)
+  }, [viewingPartner, profile?.tracks_periods, ownPeriods.data, first, last, today])
 
   const failed = cal.isError || goals.isError || (viewingPartner && sharing.isError)
   const ready = Boolean(rings) && (!viewingPartner || Boolean(sharing.data))
   const name = p?.name ?? 'your partner'
+  const maxMonth = !viewingPartner && profile?.tracks_periods ? addMonths(thisMonth, 2) : thisMonth
 
   const hidden: string[] = []
   if (viewingPartner && sharing.data) {
@@ -139,10 +171,23 @@ export default function Calendar() {
         <h1 className="text-3xl font-extrabold">Calendar</h1>
         {p && (
           <div role="group" aria-label="Whose calendar" className="flex gap-2">
-            <button type="button" className="chip" aria-pressed={!viewingPartner} onClick={() => setWho('me')}>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={!viewingPartner}
+              onClick={() => setWho('me')}
+            >
               You
             </button>
-            <button type="button" className="chip max-w-[8rem] truncate" aria-pressed={viewingPartner} onClick={() => setWho('partner')}>
+            <button
+              type="button"
+              className="chip max-w-[8rem] truncate"
+              aria-pressed={viewingPartner}
+              onClick={() => {
+                setWho('partner')
+                if (month > thisMonth) setMonth(thisMonth)
+              }}
+            >
               {p.name ?? 'Partner'}
             </button>
           </div>
@@ -153,7 +198,7 @@ export default function Calendar() {
         unit="month"
         label={monthFmt.format(parseISO(first))}
         canBack={month > addMonths(thisMonth, -MAX_MONTHS_BACK)}
-        canForward={month < thisMonth}
+        canForward={month < maxMonth}
         onBack={() => setMonth((m) => addMonths(m, -1))}
         onForward={() => setMonth((m) => addMonths(m, 1))}
       />
@@ -204,6 +249,7 @@ export default function Calendar() {
                       can={can}
                       isPeriod={periodSet.has(date)}
                       isPredicted={predictedSet.has(date)}
+                      ovulation={ovulation.logged.has(date) ? 'logged' : ovulation.estimated.has(date) ? 'estimated' : null}
                       onSelect={(d) => {
                         setSelected(d)
                         setOpen(true)
@@ -215,29 +261,41 @@ export default function Calendar() {
             </ol>
           </section>
 
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-ink-soft" aria-label="Legend">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-xs text-ink-soft" aria-label="Legend">
             <li className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: RING_COLORS.steps }} aria-hidden="true" />
-              Steps, outer ring
+              Steps
             </li>
             <li className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: RING_COLORS.water }} aria-hidden="true" />
-              Water, middle
+              Water
             </li>
             <li className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: RING_COLORS.weight }} aria-hidden="true" />
-              Weight, inner
+              Weight
             </li>
             {withPeriods && (
               <li className="flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded bg-heart-soft ring-1 ring-heart-deep" aria-hidden="true" />
-                Period day
+                Period
               </li>
             )}
             {predictedSet.size > 0 && (
               <li className="flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded outline-dashed outline-2 -outline-offset-2 outline-heart-deep" aria-hidden="true" />
-                Period expected (estimate)
+                Period (est.)
+              </li>
+            )}
+            {ovulation.logged.size > 0 && (
+              <li className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded bg-emerald-500/20 ring-1 ring-emerald-500" aria-hidden="true" />
+                Ovulation
+              </li>
+            )}
+            {ovulation.estimated.size > 0 && (
+              <li className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded outline-dashed outline-2 -outline-offset-2 outline-emerald-500" aria-hidden="true" />
+                Ovulation (est.)
               </li>
             )}
           </ul>
