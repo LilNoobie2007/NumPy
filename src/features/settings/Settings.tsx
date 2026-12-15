@@ -20,14 +20,16 @@ import { flush, useSyncStatus } from '@/lib/offline/sync'
 import { ReminderSettings } from '@/features/notifications/ReminderSettings'
 import { DataSection } from '@/features/settings/DataSection'
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
+import { AppSyncSection, useSyncTokenInfo } from '@/features/settings/AppSyncSection'
 
-type SectionId = 'you' | 'goals' | 'reminders' | 'tracking' | 'appearance' | 'data'
+type SectionId = 'you' | 'goals' | 'reminders' | 'tracking' | 'sync' | 'appearance' | 'data'
 
 const SECTION_TITLES: Record<SectionId, string> = {
   you: 'You',
   goals: 'Daily goals',
   reminders: 'Reminders & style',
   tracking: 'Tracking',
+  sync: 'App sync',
   appearance: 'Appearance',
   data: 'Your data & account',
 }
@@ -114,6 +116,7 @@ function SettingsHub({ profile, goals, latestWeight }: { profile: Profile; goals
   const qc = useQueryClient()
   const toast = useToast()
   const themePref = useThemePref()
+  const syncInfo = useSyncTokenInfo()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawSection = searchParams.get('section')
   const section: SectionId | null = isSection(rawSection) ? rawSection : null
@@ -413,6 +416,8 @@ function SettingsHub({ profile, goals, latestWeight }: { profile: Profile; goals
           </form>
         )}
 
+        {section === 'sync' && <AppSyncSection />}
+
         {section === 'appearance' && <AppearanceSection />}
 
         {section === 'data' && <DataSection />}
@@ -421,7 +426,7 @@ function SettingsHub({ profile, goals, latestWeight }: { profile: Profile; goals
   }
 
   // --- Main Settings Hub ---
-const goalsSummary =
+  const goalsSummary =
     [
       goals.water != null ? `${goals.water.toLocaleString('en-IN')} ml` : null,
       goals.steps != null ? `${goals.steps.toLocaleString('en-IN')} steps` : null,
@@ -436,6 +441,11 @@ const goalsSummary =
       ? 'Periods & predictions on'
       : 'Periods on'
     : 'Periods off'
+  const syncSummary = syncInfo.data
+    ? syncInfo.data.last_summary
+      ? `Connected · ${syncInfo.data.last_summary}`
+      : 'Connected · Ready to sync'
+    : 'Samsung Health, Apex Wear & Apple Health'
 
   const iconProps = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const }
 
@@ -485,6 +495,19 @@ const goalsSummary =
           icon={
             <svg {...iconProps}>
               <path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10Z" />
+            </svg>
+          }
+        />
+        <HubRow
+          title="App sync"
+          subtitle={syncSummary}
+          onClick={() => openSection('sync')}
+          icon={
+            <svg {...iconProps}>
+              <path d="M21 12a9 9 0 0 0-15.5-6.3L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 15.5 6.3L21 16" />
+              <path d="M16 16h5v5" />
             </svg>
           }
         />
