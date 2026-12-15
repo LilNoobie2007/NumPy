@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { RING_COLORS } from '@/components/TripleHeart'
 import { BarChart, LineChart, type Point } from '@/components/charts'
-import { addDaysISO, formatDay, todayISO } from '@/lib/dates'
+import { addDaysISO, formatDay, formatShort, todayISO } from '@/lib/dates'
 import { MOODS } from '@/lib/metrics'
 import { useGoals, useHistory } from '@/features/tracking/api'
 
@@ -19,11 +19,40 @@ function Empty({ what }: { what: string }) {
   return <p className="mt-3 text-sm text-ink-soft">No {what} logged in this period yet.</p>
 }
 
+function InspectPill({ text, onClear }: { text: string; onClear: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      aria-label={`Clear selected day: ${text}`}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-semibold text-chalk transition active:scale-[0.98]"
+    >
+      <span className="truncate">{text}</span>
+      <span aria-hidden="true" className="opacity-70">
+        ×
+      </span>
+    </button>
+  )
+}
+
 export default function Trends() {
   const [range, setRange] = useState<Range>(7)
+  const [waterDay, setWaterDay] = useState<string | null>(null)
+  const [stepsDay, setStepsDay] = useState<string | null>(null)
+  const [weightDay, setWeightDay] = useState<string | null>(null)
+  const [moodDay, setMoodDay] = useState<string | null>(null)
+
   const goals = useGoals()
   const history = useHistory(60)
   const today = todayISO()
+
+  function switchRange(next: Range) {
+    setRange(next)
+    setWaterDay(null)
+    setStepsDay(null)
+    setWeightDay(null)
+    setMoodDay(null)
+  }
 
   const days = useMemo(() => Array.from({ length: range }, (_, i) => addDaysISO(today, -(range - 1 - i))), [range, today])
   const byDate = useMemo(() => new Map((history.data?.days ?? []).map((d) => [d.date, d])), [history.data])
@@ -65,15 +94,20 @@ export default function Trends() {
   const waterStats = g.water ? dayStats(water, g.water) : null
   const stepStats = g.steps ? dayStats(steps, g.steps) : null
 
+  const selectedWater = waterDay ? (water.find((p) => p.date === waterDay) ?? null) : null
+  const selectedSteps = stepsDay ? (steps.find((p) => p.date === stepsDay) ?? null) : null
+  const selectedWeight = weightDay ? (weight.find((p) => p.date === weightDay) ?? null) : null
+  const selectedMood = moodDay ? MOODS.find((x) => x.value === moodByDate.get(moodDay)) : null
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold">Trends</h1>
         <div role="group" aria-label="Time range" className="flex gap-2">
-          <button type="button" className="chip" aria-pressed={range === 7} onClick={() => setRange(7)}>
+          <button type="button" className="chip" aria-pressed={range === 7} onClick={() => switchRange(7)}>
             7 days
           </button>
-          <button type="button" className="chip" aria-pressed={range === 30} onClick={() => setRange(30)}>
+          <button type="button" className="chip" aria-pressed={range === 30} onClick={() => switchRange(30)}>
             30 days
           </button>
         </div>
@@ -81,10 +115,24 @@ export default function Trends() {
 
       {g.water && waterStats && (
         <section className="card" aria-labelledby="trend-water">
-          <h2 id="trend-water" className="text-xl font-bold">
-            Water
-          </h2>
-          <p className="text-sm text-ink-mute">Solid bars reached your {fmt(g.water)} ml goal.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="trend-water" className="text-xl font-bold">
+              Water
+            </h2>
+            {selectedWater ? (
+              <InspectPill
+                text={
+                  selectedWater.value && selectedWater.value > 0
+                    ? `${formatShort(selectedWater.date)} · ${fmt(selectedWater.value)} ml (${Math.round((selectedWater.value / g.water) * 100)}%)`
+                    : `${formatShort(selectedWater.date)} · Not logged`
+                }
+                onClear={() => setWaterDay(null)}
+              />
+            ) : (
+              waterStats.count > 0 && <span className="text-xs text-ink-mute">Tap bar to inspect</span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-ink-mute">Solid bars reached your {fmt(g.water)} ml goal.</p>
           {waterStats.count === 0 ? (
             <Empty what="water" />
           ) : (
@@ -94,6 +142,8 @@ export default function Trends() {
                   points={water}
                   goal={g.water}
                   color={RING_COLORS.water}
+                  selectedDate={waterDay}
+                  onSelect={(pt) => setWaterDay(pt?.date ?? null)}
                   label={`Water for the last ${range} days. Average ${fmt(waterStats.avg)} ml. Goal met on ${waterStats.met} of ${range} days.`}
                 />
               </div>
@@ -107,10 +157,24 @@ export default function Trends() {
 
       {g.steps && stepStats && (
         <section className="card" aria-labelledby="trend-steps">
-          <h2 id="trend-steps" className="text-xl font-bold">
-            Steps
-          </h2>
-          <p className="text-sm text-ink-mute">Solid bars reached your {fmt(g.steps)} step goal.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="trend-steps" className="text-xl font-bold">
+              Steps
+            </h2>
+            {selectedSteps ? (
+              <InspectPill
+                text={
+                  selectedSteps.value !== null
+                    ? `${formatShort(selectedSteps.date)} · ${fmt(selectedSteps.value)} steps (${Math.round((selectedSteps.value / g.steps) * 100)}%)`
+                    : `${formatShort(selectedSteps.date)} · Not logged`
+                }
+                onClear={() => setStepsDay(null)}
+              />
+            ) : (
+              stepStats.count > 0 && <span className="text-xs text-ink-mute">Tap bar to inspect</span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-ink-mute">Solid bars reached your {fmt(g.steps)} step goal.</p>
           {stepStats.count === 0 ? (
             <Empty what="steps" />
           ) : (
@@ -120,6 +184,8 @@ export default function Trends() {
                   points={steps}
                   goal={g.steps}
                   color={RING_COLORS.steps}
+                  selectedDate={stepsDay}
+                  onSelect={(pt) => setStepsDay(pt?.date ?? null)}
                   label={`Steps for the last ${range} days. Average ${fmt(stepStats.avg)}. Goal met on ${stepStats.met} of ${range} days.`}
                 />
               </div>
@@ -132,10 +198,26 @@ export default function Trends() {
       )}
 
       <section className="card" aria-labelledby="trend-weight">
-        <h2 id="trend-weight" className="text-xl font-bold">
-          Weight
-        </h2>
-        {g.weight && <p className="text-sm text-ink-mute">The dashed line is your {g.weight.target} kg target.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="trend-weight" className="text-xl font-bold">
+            Weight
+          </h2>
+          {selectedWeight && selectedWeight.value !== null ? (
+            <InspectPill
+              text={`${formatShort(selectedWeight.date)} · ${selectedWeight.value} kg${
+                g.weight
+                  ? selectedWeight.value === g.weight.target
+                    ? ' · at target'
+                    : ` · ${Math.abs(selectedWeight.value - g.weight.target).toFixed(1)} kg to target`
+                  : ''
+              }`}
+              onClear={() => setWeightDay(null)}
+            />
+          ) : (
+            loggedWeights.length > 0 && <span className="text-xs text-ink-mute">Tap point to inspect</span>
+          )}
+        </div>
+        {g.weight && <p className="mt-0.5 text-sm text-ink-mute">The dashed line is your {g.weight.target} kg target.</p>}
         {loggedWeights.length === 0 ? (
           <Empty what="weight" />
         ) : (
@@ -146,6 +228,8 @@ export default function Trends() {
                 target={g.weight?.target}
                 color={RING_COLORS.weight}
                 unit="kg"
+                selectedDate={weightDay}
+                onSelect={(pt) => setWeightDay(pt?.date ?? null)}
                 label={`Weight for the last ${range} days. Latest ${loggedWeights[loggedWeights.length - 1].value} kg.`}
               />
             </div>
@@ -159,9 +243,19 @@ export default function Trends() {
       </section>
 
       <section className="card" aria-labelledby="trend-mood">
-        <h2 id="trend-mood" className="text-xl font-bold">
-          Mood
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="trend-mood" className="text-xl font-bold">
+            Mood
+          </h2>
+          {moodDay ? (
+            <InspectPill
+              text={`${formatShort(moodDay)} · ${selectedMood ? `${selectedMood.emoji} ${selectedMood.label}` : 'Not logged'}`}
+              onClear={() => setMoodDay(null)}
+            />
+          ) : (
+            loggedMoods.length > 0 && <span className="text-xs text-ink-mute">Tap day to inspect</span>
+          )}
+        </div>
         {loggedMoods.length === 0 ? (
           <Empty what="mood" />
         ) : (
@@ -169,17 +263,29 @@ export default function Trends() {
             <ol className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${range === 7 ? 7 : 10}, minmax(0, 1fr))` }}>
               {days.map((d) => {
                 const m = MOODS.find((x) => x.value === moodByDate.get(d))
+                const active = moodDay === d
                 return (
-                  <li key={d} title={`${formatDay(d)}: ${m ? m.label : 'no entry'}`} className="grid aspect-square place-items-center rounded-xl bg-chalk text-lg">
-                    <span aria-hidden="true">{m ? m.emoji : '·'}</span>
-                    <span className="sr-only">
-                      {formatDay(d)}: {m ? m.label : 'no entry'}
-                    </span>
+                  <li key={d}>
+                    <button
+                      type="button"
+                      onClick={() => setMoodDay(active ? null : d)}
+                      aria-pressed={active}
+                      aria-label={`${formatDay(d)}: ${m ? m.label : 'no entry'}`}
+                      className={`grid aspect-square w-full place-items-center rounded-xl bg-chalk text-lg transition active:scale-95 ${
+                        active ? 'ring-2 ring-ink' : ''
+                      }`}
+                    >
+                      <span aria-hidden="true">{m ? m.emoji : '·'}</span>
+                    </button>
                   </li>
                 )
               })}
             </ol>
-            {moodAvg !== null && <p className="mt-2 text-sm text-ink-soft">Average {moodAvg.toFixed(1)} out of 5 across {loggedMoods.length} {loggedMoods.length === 1 ? 'day' : 'days'}</p>}
+            {moodAvg !== null && (
+              <p className="mt-2 text-sm text-ink-soft">
+                Average {moodAvg.toFixed(1)} out of 5 across {loggedMoods.length} {loggedMoods.length === 1 ? 'day' : 'days'}
+              </p>
+            )}
           </>
         )}
       </section>
