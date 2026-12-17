@@ -44,11 +44,11 @@ export function TripleHeart({ steps, water, weight, size = 240, thickness = 2.6,
       width={size}
       height={(size * 29) / 32}
       className={className}
-      animate={allDone ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-      transition={{ duration: 0.5 }}
+      style={allDone ? { filter: 'drop-shadow(0 0 10px rgba(245, 165, 36, 0.35))' } : undefined}
+      animate={allDone ? { scale: [1, 1.07, 1] } : { scale: 1 }}
+      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
     >
-      {rings.map((r) => {
-        // dividing by scale keeps every ring the same visual thickness
+      {rings.map((r, i) => {
         const w = thickness / r.scale
         return (
           <g key={r.label} transform={`translate(${CX} ${CY}) scale(${r.scale}) translate(${-CX} ${-CY})`}>
@@ -73,6 +73,7 @@ export function TripleHeart({ steps, water, weight, size = 240, thickness = 2.6,
                   typeof motion.path
                 >['animate']
               }
+              transition={{ duration: 0.72, delay: i * 0.08, ease: [0.22, 1, 0.36, 1] }}
             />
           </g>
         )
