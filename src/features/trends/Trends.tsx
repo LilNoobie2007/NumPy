@@ -15,8 +15,22 @@ function dayStats(points: Point[], goal: number) {
   return { count: logged.length, avg, met }
 }
 
+/** 7-day rolling average for every date in `days`, computed across the wider history map. */
+function movingAverage7d(days: readonly string[], byDate: ReadonlyMap<string, { weight_kg: number | null }>): Point[] {
+  return days.map((d) => {
+    const vals: number[] = []
+    for (let k = 0; k < 7; k++) {
+      const w = byDate.get(addDaysISO(d, -k))?.weight_kg
+      if (w !== null && w !== undefined) vals.push(w)
+    }
+    if (vals.length === 0) return { date: d, value: null }
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length
+    return { date: d, value: Number(avg.toFixed(2)) }
+  })
+}
+
 function Empty({ what }: { what: string }) {
-  return <p className="mt-3 text-sm text-ink-soft">No {what} logged in this period yet.</p>
+  return <p className="mt-3 text-sm text-ink-soft">No {what} logged yet.</p>
 }
 
 function InspectPill({ text, onClear }: { text: string; onClear: () => void }) {
@@ -62,6 +76,7 @@ export default function Trends() {
   const water: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.water_ml ?? null }))
   const steps: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.steps ?? null }))
   const weight: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.weight_kg ?? null }))
+  const weightTrend = useMemo(() => movingAverage7d(days, byDate), [days, byDate])
 
   const loggedWeights = weight.filter((p): p is { date: string; value: number } => p.value !== null)
   const weightChange = loggedWeights.length > 1 ? loggedWeights[loggedWeights.length - 1].value - loggedWeights[0].value : null
@@ -129,10 +144,9 @@ export default function Trends() {
                 onClear={() => setWaterDay(null)}
               />
             ) : (
-              waterStats.count > 0 && <span className="text-xs text-ink-mute">Tap bar to inspect</span>
+              waterStats.count > 0 && <span className="text-xs text-ink-mute">Goal {fmt(g.water)} ml</span>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-ink-mute">Solid bars reached your {fmt(g.water)} ml goal.</p>
           {waterStats.count === 0 ? (
             <Empty what="water" />
           ) : (
@@ -148,7 +162,7 @@ export default function Trends() {
                 />
               </div>
               <p className="mt-2 text-sm text-ink-soft">
-                Average {fmt(waterStats.avg)} ml on days you logged · goal met on {waterStats.met} of {range} days
+                Avg {fmt(waterStats.avg)} ml · {waterStats.met}/{range} days hit
               </p>
             </>
           )}
@@ -171,10 +185,9 @@ export default function Trends() {
                 onClear={() => setStepsDay(null)}
               />
             ) : (
-              stepStats.count > 0 && <span className="text-xs text-ink-mute">Tap bar to inspect</span>
+              stepStats.count > 0 && <span className="text-xs text-ink-mute">Goal {fmt(g.steps)}</span>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-ink-mute">Solid bars reached your {fmt(g.steps)} step goal.</p>
           {stepStats.count === 0 ? (
             <Empty what="steps" />
           ) : (
@@ -190,7 +203,7 @@ export default function Trends() {
                 />
               </div>
               <p className="mt-2 text-sm text-ink-soft">
-                Average {fmt(stepStats.avg)} on days you logged · goal met on {stepStats.met} of {range} days
+                Avg {fmt(stepStats.avg)} · {stepStats.met}/{range} days hit
               </p>
             </>
           )}
@@ -208,16 +221,15 @@ export default function Trends() {
                 g.weight
                   ? selectedWeight.value === g.weight.target
                     ? ' · at target'
-                    : ` · ${Math.abs(selectedWeight.value - g.weight.target).toFixed(1)} kg to target`
+                    : ` · ${Math.abs(selectedWeight.value - g.weight.target).toFixed(1)} kg to go`
                   : ''
               }`}
               onClear={() => setWeightDay(null)}
             />
           ) : (
-            loggedWeights.length > 0 && <span className="text-xs text-ink-mute">Tap point to inspect</span>
+            loggedWeights.length > 0 && <span className="text-xs text-ink-mute">7-day avg ribbon</span>
           )}
         </div>
-        {g.weight && <p className="mt-0.5 text-sm text-ink-mute">The dashed line is your {g.weight.target} kg target.</p>}
         {loggedWeights.length === 0 ? (
           <Empty what="weight" />
         ) : (
@@ -225,6 +237,7 @@ export default function Trends() {
             <div className="mt-3">
               <LineChart
                 points={weight}
+                trend={weightTrend}
                 target={g.weight?.target}
                 color={RING_COLORS.weight}
                 unit="kg"
@@ -235,8 +248,8 @@ export default function Trends() {
             </div>
             <p className="mt-2 text-sm text-ink-soft">
               Latest {loggedWeights[loggedWeights.length - 1].value} kg
-              {weightChange !== null && <> · {weightChange === 0 ? 'no change' : `${weightChange > 0 ? '+' : '−'}${Math.abs(weightChange).toFixed(1)} kg`} in this period</>}
-              {weightChange === null && <> · log on two different days to see the change</>}
+              {weightChange !== null && <> · {weightChange === 0 ? 'steady' : `${weightChange > 0 ? '+' : '−'}${Math.abs(weightChange).toFixed(1)} kg`}</>}
+              {g.weight && <> · target {g.weight.target} kg</>}
             </p>
           </>
         )}
@@ -253,7 +266,7 @@ export default function Trends() {
               onClear={() => setMoodDay(null)}
             />
           ) : (
-            loggedMoods.length > 0 && <span className="text-xs text-ink-mute">Tap day to inspect</span>
+            loggedMoods.length > 0 && <span className="text-xs text-ink-mute">Tap to inspect</span>
           )}
         </div>
         {loggedMoods.length === 0 ? (
@@ -283,7 +296,7 @@ export default function Trends() {
             </ol>
             {moodAvg !== null && (
               <p className="mt-2 text-sm text-ink-soft">
-                Average {moodAvg.toFixed(1)} out of 5 across {loggedMoods.length} {loggedMoods.length === 1 ? 'day' : 'days'}
+                Avg {moodAvg.toFixed(1)}/5 across {loggedMoods.length}d
               </p>
             )}
           </>

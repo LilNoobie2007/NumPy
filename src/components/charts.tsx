@@ -89,20 +89,10 @@ export function BarChart({ points, goal, color, label, selectedDate, onSelect }:
         style={{ touchAction: 'pan-y' }}
         className="h-auto w-full cursor-pointer select-none text-ink"
       >
-        {/* Subtle highlight band behind the inspected day */}
         {selectedIdx !== -1 && (
-          <rect
-            x={selectedIdx * slot}
-            y={0}
-            width={slot}
-            height={H}
-            rx={6}
-            fill="currentColor"
-            opacity={0.09}
-          />
+          <rect x={selectedIdx * slot} y={0} width={slot} height={H} rx={6} fill="currentColor" opacity={0.09} />
         )}
 
-        {/* Dashed goal line */}
         <line x1={0} x2={W} y1={y(goal)} y2={y(goal)} stroke="currentColor" strokeOpacity={0.45} strokeDasharray="4 4" />
 
         {points.map((p, i) => {
@@ -111,9 +101,7 @@ export function BarChart({ points, goal, color, label, selectedDate, onSelect }:
           const val = p.value ?? 0
 
           if (val <= 0) {
-            return isSelected ? (
-              <circle key={p.date} cx={cx} cy={H - 4} r={3} fill={color} opacity={0.75} />
-            ) : null
+            return isSelected ? <circle key={p.date} cx={cx} cy={H - 4} r={3} fill={color} opacity={0.75} /> : null
           }
 
           const baseOpacity = val >= goal ? 1 : 0.5
@@ -148,6 +136,8 @@ export function BarChart({ points, goal, color, label, selectedDate, onSelect }:
 
 interface LineProps {
   points: Point[]
+  /** Optional smooth rolling trendline (e.g., 7-day moving average) */
+  trend?: Point[]
   target?: number
   color: string
   label: string
@@ -156,8 +146,8 @@ interface LineProps {
   onSelect?: (point: Point | null) => void
 }
 
-/** Weight over time. Tap or drag near any point to inspect the exact weigh-in. */
-export function LineChart({ points, target, color, label, unit, selectedDate, onSelect }: LineProps) {
+/** Weight over time with optional 7-day moving average ribbon. Tap or drag to inspect. */
+export function LineChart({ points, trend, target, color, label, unit, selectedDate, onSelect }: LineProps) {
   const [internalDate, setInternalDate] = useState<string | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const dragRef = useRef<{ startX: number; moved: boolean; wasSelected: boolean } | null>(null)
@@ -165,6 +155,7 @@ export function LineChart({ points, target, color, label, unit, selectedDate, on
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null)
   if (vals.length === 0) return null
 
+  const trendVals = (trend ?? []).map((p) => p.value).filter((v): v is number => v !== null)
   const activeDate = onSelect ? (selectedDate ?? null) : internalDate
   const pick = (pt: Point | null) => {
     if (onSelect) onSelect(pt)
@@ -177,8 +168,8 @@ export function LineChart({ points, target, color, label, unit, selectedDate, on
   const RIGHT = 8
   const PAD_Y = 12
 
-  let lo = Math.min(...vals, target ?? Infinity)
-  let hi = Math.max(...vals, target ?? -Infinity)
+  let lo = Math.min(...vals, ...trendVals, target ?? Infinity)
+  let hi = Math.max(...vals, ...trendVals, target ?? -Infinity)
   if (hi - lo < 1) {
     lo -= 0.5
     hi += 0.5
@@ -195,7 +186,12 @@ export function LineChart({ points, target, color, label, unit, selectedDate, on
     .map((p, i) => (p.value === null ? null : { x: x(i), y: y(p.value), p }))
     .filter((v): v is NonNullable<typeof v> => v !== null)
 
+  const trendPts = (trend ?? [])
+    .map((p, i) => (p.value === null ? null : { x: x(i), y: y(p.value) }))
+    .filter((v): v is NonNullable<typeof v> => v !== null)
+
   const path = logged.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
+  const trendPath = trendPts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
   const selectedPt = activeDate ? (logged.find((pt) => pt.p.date === activeDate) ?? null) : null
 
   function nearestFromClientX(clientX: number) {
@@ -256,7 +252,6 @@ export function LineChart({ points, target, color, label, unit, selectedDate, on
           <line x1={LEFT} x2={W - RIGHT} y1={y(target)} y2={y(target)} stroke="currentColor" strokeOpacity={0.45} strokeDasharray="4 4" />
         )}
 
-        {/* Vertical guide line on inspected weigh-in */}
         {selectedPt && (
           <line
             x1={selectedPt.x}
@@ -276,7 +271,12 @@ export function LineChart({ points, target, color, label, unit, selectedDate, on
           {(lo + pad).toFixed(1)}
         </text>
 
-        {logged.length > 1 && <path d={path} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />}
+        {/* Smooth 7-day moving average line */}
+        {trendPts.length > 1 && (
+          <path d={trendPath} fill="none" stroke={color} strokeOpacity={0.32} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+        )}
+
+        {logged.length > 1 && <path d={path} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />}
 
         {logged.map((pt) => {
           const isSelected = selectedPt?.p.date === pt.p.date
