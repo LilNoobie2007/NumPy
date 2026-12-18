@@ -15,6 +15,7 @@ import { useUnreadCount } from '@/features/notifications/api'
 import { usePartner } from '@/features/partner/api'
 import { useSyncTokenInfo } from '@/features/settings/AppSyncSection'
 import { useActions, useDay, useGoals, useHistory, useLatestWeight, usePeriods } from '@/features/tracking/api'
+import { MagicLogger } from '@/features/tracking/MagicLogger'
 import { MealsCard } from '@/features/tracking/MealsCard'
 import { MoodCard } from '@/features/tracking/MoodCard'
 import { MoreMetricsCard } from '@/features/tracking/MoreMetricsCard'
@@ -336,6 +337,9 @@ export default function Today() {
               <span className="shrink-0 font-semibold text-ink-mute">Sync ›</span>
             </Link>
           )}
+
+          {/* Hinglish Voice & One-Line Magic Logger */}
+          <MagicLogger day={d} actions={actions} />
 
           {effective.water ? <WaterCard ml={d.waterMl} entries={d.waterEntries} goal={effective.water} actions={actions} isToday={offset === 0} /> : null}
           {effective.steps ? <StepsCard steps={d.steps} goal={effective.steps} actions={actions} restDay={isRestDay} /> : null}
