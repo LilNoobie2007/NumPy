@@ -1,6 +1,6 @@
 import { addDaysISO, daysBetween, formatShort } from '@/lib/dates'
 
-// Predicts next periods and ovulation from logged cycles on-device.
+// Predicts next periods, ovulation, and cycle phase on-device.
 // Plain statistics, no external calls. Estimate only, not medical advice.
 
 export const MIN_CYCLE = 18
@@ -44,6 +44,25 @@ export interface OvulationMap {
   logged: Set<string>
   estimated: Set<string>
   next: { date: string; estimated: boolean } | null
+}
+
+export type CyclePhaseKey = 'menstrual' | 'follicular' | 'ovulation' | 'luteal'
+
+export interface CyclePhaseInfo {
+  phase: CyclePhaseKey
+  label: string
+  cycleDay: number
+  tip: string
+  badgeClass: string
+  /** True on active period days when softer recovery targets apply */
+  recoveryMode: boolean
+}
+
+export interface AdaptedGoals {
+  water?: number
+  steps?: number
+  adapted: boolean
+  note: string | null
 }
 
 /** Days between consecutive starts, oldest first, with implausible gaps dropped. */
@@ -162,13 +181,11 @@ export function ovulationForRange(periods: readonly CycleInput[], from: string, 
         add(addDaysISO(next.start_date, -LUTEAL_DAYS), true)
       }
     } else {
-      // Latest cycle: estimate ovulation ~14 days before the next expected start
       const nextStart = addDaysISO(cur.start_date, typicalCycle)
       add(addDaysISO(nextStart, -LUTEAL_DAYS), true)
     }
   }
 
-  // Project upcoming estimated ovulation dates for the next cycles
   const latestStart = sorted[sorted.length - 1].start_date
   for (let k = 1; k <= FORECAST_CYCLES; k++) {
     const futureNextStart = addDaysISO(latestStart, typicalCycle * (k + 1))
@@ -180,6 +197,106 @@ export function ovulationForRange(periods: readonly CycleInput[], from: string, 
     .sort((a, b) => a.date.localeCompare(b.date) || Number(a.estimated) - Number(b.estimated))
 
   return { logged, estimated, next: upcoming[0] ?? null }
+}
+
+/** Classifies the user's current cycle phase on `date` from logged cycles. */
+export function currentCyclePhase(periods: readonly CycleInput[], date: string): CyclePhaseInfo | null {
+  if (periods.length === 0) return null
+
+  // 1. Check if `date` falls inside an active or ended logged period
+  const inside = periods.find((p) => {
+    if (p.start_date > date) return false
+    if (p.end_date) return date <= p.end_date
+    return daysBetween(p.start_date, date) <= 14
+  })
+  if (inside) {
+    const cycleDay = daysBetween(inside.start_date, date) + 1
+    return {
+      phase: 'menstrual',
+      label: 'Menstrual phase',
+      cycleDay,
+      tip: 'Warm drinks, gentler movement, and extra rest today.',
+      badgeClass: 'bg-heart-soft text-heart-dark',
+      recoveryMode: true,
+    }
+  }
+
+  // 2. Otherwise calculate cycle day from the latest period starting before `date`
+  const prior = periods
+    .filter((p) => p.start_date <= date)
+    .sort((a, b) => b.start_date.localeCompare(a.start_date))[0]
+  if (!prior) return null
+
+  const cycleDay = daysBetween(prior.start_date, date) + 1
+  const pred = predictPeriod(periods.map((p) => p.start_date))
+  const stats = cycleStats(periods)
+  const typicalCycle = pred?.cycleLength ?? stats.avgCycle ?? DEFAULT_CYCLE
+
+  // Too long since last logged start to guess phase reliably
+  if (cycleDay > Math.max(typicalCycle + 12, 45)) return null
+
+  const ovuDay = prior.ovulation_date
+    ? daysBetween(prior.start_date, prior.ovulation_date) + 1
+    : Math.max(8, typicalCycle - LUTEAL_DAYS)
+
+  if (cycleDay >= ovuDay - 2 && cycleDay <= ovuDay + 1) {
+    return {
+      phase: 'ovulation',
+      label: 'Ovulation window',
+      cycleDay,
+      tip: 'Peak energy window — great day for a longer walk or workout.',
+      badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+      recoveryMode: false,
+    }
+  }
+
+  if (cycleDay < ovuDay - 2) {
+    return {
+      phase: 'follicular',
+      label: 'Follicular phase',
+      cycleDay,
+      tip: 'Energy usually builds back up here — steady hydration helps.',
+      badgeClass: 'bg-sea/15 text-sea',
+      recoveryMode: false,
+    }
+  }
+
+  const nearNext = cycleDay >= typicalCycle - 3
+  return {
+    phase: 'luteal',
+    label: 'Luteal phase',
+    cycleDay,
+    tip: nearNext
+      ? 'Period approaching soon — prioritize sleep, water, and lighter evenings.'
+      : 'Steady pace phase — balanced meals and good sleep keep energy smooth.',
+    badgeClass: 'bg-marigold/15 text-amber-700 dark:text-marigold',
+    recoveryMode: false,
+  }
+}
+
+/**
+ * Dynamically adapts daily step & hydration targets during active period days
+ * without altering the user's saved baseline goals in the database.
+ */
+export function adaptiveGoals(
+  base: { water?: number; steps?: number },
+  phase: CyclePhaseInfo | null,
+  enabled: boolean,
+): AdaptedGoals {
+  if (!enabled || !phase || !phase.recoveryMode) {
+    return { water: base.water, steps: base.steps, adapted: false, note: null }
+  }
+
+  const softSteps =
+    base.steps !== undefined ? Math.max(2500, Math.round((base.steps * 0.6) / 500) * 500) : undefined
+  const boostWater = base.water !== undefined ? Math.min(6000, base.water + 250) : undefined
+
+  return {
+    water: boostWater,
+    steps: softSteps,
+    adapted: true,
+    note: 'Cycle recovery targets active — gentler steps & +250 ml hydration.',
+  }
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

@@ -7,6 +7,7 @@ export interface Profile {
   tone: 'roast' | 'gentle'
   tracks_periods: boolean
   period_predictions: boolean
+  adaptive_cycle_goals?: boolean
   quiet_start: string
   quiet_end: string
   onboarding_done: boolean
