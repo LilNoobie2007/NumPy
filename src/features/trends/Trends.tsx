@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
+import { HabitHeatmap } from '@/components/HabitHeatmap'
 import { RING_COLORS } from '@/components/TripleHeart'
 import { BarChart, LineChart, type Point } from '@/components/charts'
+import type { CorrelationInput, DailyVector } from '@/lib/correlations'
 import { addDaysISO, formatDay, formatShort, todayISO } from '@/lib/dates'
 import { MOODS } from '@/lib/metrics'
 import { useGoals, useHistory } from '@/features/tracking/api'
+import { useCorrelations } from '@/features/trends/useCorrelations'
 
 type Range = 7 | 30
 const fmt = (n: number) => n.toLocaleString('en-IN')
@@ -57,7 +60,7 @@ export default function Trends() {
   const [moodDay, setMoodDay] = useState<string | null>(null)
 
   const goals = useGoals()
-  const history = useHistory(60)
+  const history = useHistory(91)
   const today = todayISO()
 
   function switchRange(next: Range) {
@@ -69,10 +72,35 @@ export default function Trends() {
   }
 
   const days = useMemo(() => Array.from({ length: range }, (_, i) => addDaysISO(today, -(range - 1 - i))), [range, today])
+  const all91 = useMemo(() => Array.from({ length: 91 }, (_, i) => addDaysISO(today, -(90 - i))), [today])
   const byDate = useMemo(() => new Map((history.data?.days ?? []).map((d) => [d.date, d])), [history.data])
   const moodByDate = useMemo(() => new Map((history.data?.moods ?? []).map((m) => [m.date, m.mood])), [history.data])
 
   const g = goals.data
+
+  const correlationInput = useMemo<CorrelationInput | null>(() => {
+    if (!history.data || !g) return null
+    const wellness = history.data.wellness
+    const rows: DailyVector[] = all91.map((d) => {
+      const h = byDate.get(d)
+      const w = wellness[d]
+      return {
+        date: d,
+        water_ml: h ? h.water_ml : null,
+        steps: h ? h.steps : null,
+        mood: moodByDate.get(d) ?? null,
+        sleep_hours: w?.sleep_hours ?? null,
+        workout_minutes: w?.workout_minutes ?? null,
+        energy: w?.energy ?? null,
+        stress: w?.stress ?? null,
+        caffeine_cups: w?.caffeine_cups ?? null,
+      }
+    })
+    return { rows, goals: { water: g.water, steps: g.steps } }
+  }, [history.data, g, all91, byDate, moodByDate])
+
+  const patterns = useCorrelations(correlationInput)
+
   const water: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.water_ml ?? null }))
   const steps: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.steps ?? null }))
   const weight: Point[] = days.map((d) => ({ date: d, value: byDate.get(d)?.weight_kg ?? null }))
@@ -127,6 +155,58 @@ export default function Trends() {
           </button>
         </div>
       </div>
+
+      {/* On-Device Pattern Lab (Web Worker) */}
+      <section className="card" aria-labelledby="pattern-lab-heading">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="pattern-lab-heading" className="text-xl font-bold">
+            Pattern insights
+          </h2>
+          <span className="rounded-full bg-chalk px-2.5 py-0.5 text-[11px] font-semibold text-ink-mute">On-device</span>
+        </div>
+
+        {patterns.insights.length > 0 ? (
+          <ul className="mt-3 space-y-2.5">
+            {patterns.insights.map((ins) => (
+              <li key={ins.id} className="rounded-2xl bg-chalk/75 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-ink">
+                    <span className="mr-1.5" aria-hidden="true">
+                      {ins.icon}
+                    </span>
+                    {ins.title}
+                  </p>
+                  <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    {ins.strength}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-soft">{ins.detail}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm text-ink-soft">
+              {patterns.daysLogged < patterns.minSamples
+                ? `Log ${patterns.minSamples - patterns.daysLogged} more ${patterns.minSamples - patterns.daysLogged === 1 ? 'day' : 'days'} to unlock personal habit patterns.`
+                : 'No clear habit links yet — keep logging mood, water, steps & sleep.'}
+            </p>
+            {patterns.daysLogged < patterns.minSamples && (
+              <div className="h-2 overflow-hidden rounded-full bg-chalk">
+                <div
+                  className="h-full rounded-full bg-sea transition-all"
+                  style={{ width: `${Math.min(100, Math.round((patterns.daysLogged / patterns.minSamples) * 100))}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 90-Day Interactive Habit & Mood Heatmap */}
+      {history.data && (
+        <HabitHeatmap today={today} days={history.data.days} moods={history.data.moods} goals={g} />
+      )}
 
       {g.water && waterStats && (
         <section className="card" aria-labelledby="trend-water">
