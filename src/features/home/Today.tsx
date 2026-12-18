@@ -9,7 +9,7 @@ import { heartBurst, partyPopper } from '@/lib/confetti'
 import { addDaysISO, dayLabel, todayISO } from '@/lib/dates'
 import { hapticCelebrate, hapticSuccess, hapticTap } from '@/lib/haptics'
 import { MAX_BACKFILL_DAYS } from '@/lib/metrics'
-import { describePrediction, predictPeriod } from '@/lib/periodPrediction'
+import { adaptiveGoals, currentCyclePhase, describePrediction, predictPeriod } from '@/lib/periodPrediction'
 import { ratio, streak, weightRatio } from '@/lib/progress'
 import { useUnreadCount } from '@/features/notifications/api'
 import { usePartner } from '@/features/partner/api'
@@ -125,15 +125,30 @@ export default function Today() {
     return p ? describePrediction(p, today) : null
   }, [profile?.period_predictions, periods.data, today])
 
+  const cyclePhase = useMemo(
+    () => (profile?.tracks_periods && periods.data ? currentCyclePhase(periods.data, date) : null),
+    [profile?.tracks_periods, periods.data, date],
+  )
+
   const g = goals.data
   const d = day.data
   const ready = Boolean(g && d && !latest.isLoading)
 
+  const effective = useMemo(
+    () =>
+      adaptiveGoals(
+        { water: g?.water, steps: g?.steps },
+        cyclePhase,
+        Boolean(profile?.tracks_periods) && profile?.adaptive_cycle_goals !== false,
+      ),
+    [g?.water, g?.steps, cyclePhase, profile?.tracks_periods, profile?.adaptive_cycle_goals],
+  )
+
   const rings =
     ready && g && d
       ? {
-          water: ratio(d.waterMl, g.water),
-          steps: ratio(d.steps, g.steps),
+          water: ratio(d.waterMl, effective.water),
+          steps: ratio(d.steps, effective.steps),
           weight: weightRatio(latest.data?.weight_kg ?? null, g.weight),
         }
       : null
@@ -290,6 +305,11 @@ export default function Today() {
                   {isRestDay && ' · 🛡️'}
                 </span>
               )}
+              {effective.adapted && (
+                <span className="rounded-full bg-heart-deep/25 px-3 py-1 text-xs font-semibold text-rose-200 ring-1 ring-heart-deep/40">
+                  Recovery targets
+                </span>
+              )}
               <button
                 type="button"
                 disabled={restDays.toggling}
@@ -304,7 +324,6 @@ export default function Today() {
             </div>
           </section>
 
-          {/* Compact live App Sync pill (only appears when App Sync has synced data) */}
           {offset === 0 && syncInfo.data?.last_synced_at && syncInfo.data.last_summary && (
             <Link
               to="/app/settings?section=sync"
@@ -318,14 +337,20 @@ export default function Today() {
             </Link>
           )}
 
-          {g.water ? <WaterCard ml={d.waterMl} entries={d.waterEntries} goal={g.water} actions={actions} isToday={offset === 0} /> : null}
-          {g.steps ? <StepsCard steps={d.steps} goal={g.steps} actions={actions} restDay={isRestDay} /> : null}
+          {effective.water ? <WaterCard ml={d.waterMl} entries={d.waterEntries} goal={effective.water} actions={actions} isToday={offset === 0} /> : null}
+          {effective.steps ? <StepsCard steps={d.steps} goal={effective.steps} actions={actions} restDay={isRestDay} /> : null}
           <WeightCard latest={latest.data ?? null} dayWeight={d.weightKg} goal={g.weight} date={date} actions={actions} blurred={privacyBlur} />
           <MealsCard food={d.food} actions={actions} />
           <MoodCard mood={d.mood} actions={actions} />
           {profile?.tracks_periods && periods.data && (
             <div className={privacyBlur ? 'blur-sm transition' : 'transition'}>
-              <PeriodCard periods={periods.data} actions={actions} prediction={periodHint} openPastSignal={openPastSignal} />
+              <PeriodCard
+                periods={periods.data}
+                actions={actions}
+                prediction={periodHint}
+                openPastSignal={openPastSignal}
+                adaptiveNote={effective.note}
+              />
             </div>
           )}
           <MoreMetricsCard wellness={d.wellness} actions={actions} />

@@ -3,7 +3,7 @@ import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toast'
 import { addDaysISO, daysBetween, formatShort, todayISO } from '@/lib/dates'
 import { FLOWS, PERIOD_SYMPTOMS, type Flow } from '@/lib/metrics'
-import { cycleStats, ovulationForRange } from '@/lib/periodPrediction'
+import { currentCyclePhase, cycleStats, ovulationForRange } from '@/lib/periodPrediction'
 import type { Actions, PeriodRow } from '@/features/tracking/api'
 
 const MAX_BACKDATE_DAYS = 60
@@ -23,12 +23,15 @@ export function PeriodCard({
   actions,
   prediction,
   openPastSignal = 0,
+  adaptiveNote = null,
 }: {
   periods: PeriodRow[]
   actions: Actions
   prediction?: string | null
   /** Incrementing counter that opens the "Log past period" sheet immediately. */
   openPastSignal?: number
+  /** Shown when cycle-aware recovery targets are active today. */
+  adaptiveNote?: string | null
 }) {
   const today = todayISO()
   const [sheet, setSheet] = useState<'start' | 'edit' | 'past' | 'history' | null>(null)
@@ -46,6 +49,7 @@ export function PeriodCard({
 
   const stats = useMemo(() => cycleStats(periods), [periods])
   const ovu = useMemo(() => ovulationForRange(periods, today, addDaysISO(today, 90), today), [periods, today])
+  const phase = useMemo(() => currentCyclePhase(periods, today), [periods, today])
 
   async function endNow() {
     if (!active || ending) return
@@ -60,8 +64,23 @@ export function PeriodCard({
         <h2 id="period-heading" className="text-xl font-bold">
           Period &amp; cycle
         </h2>
-        <p className="text-sm text-ink-mute">{active ? `Day ${dayNumber}` : 'Not in progress'}</p>
+        <p className="text-sm text-ink-mute">{active ? `Day ${dayNumber}` : phase ? `Cycle day ${phase.cycleDay}` : 'Not in progress'}</p>
       </div>
+
+      {/* Current phase pill + warm 1-line care tip */}
+      {phase && (
+        <div className="mt-2.5 rounded-2xl bg-chalk/75 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${phase.badgeClass}`}>{phase.label}</span>
+            {adaptiveNote && (
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                Recovery targets on
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-ink-soft">{adaptiveNote ?? phase.tip}</p>
+        </div>
+      )}
 
       {/* Compact cycle + ovulation summary pills */}
       {(stats.avgCycle || stats.avgPeriod || ovu.next) && (
@@ -277,7 +296,7 @@ function PeriodSheet({ open, mode, onClose, target, minStart, lastEnd, actions }
               setError(null)
             }}
           />
-          <p className="field-hint">Leave empty and NumPy will estimate it automatically from your cycle.</p>
+          <p className="field-hint">Leave empty to auto-estimate from your cycle.</p>
         </div>
 
         <fieldset className="mt-5">
@@ -416,7 +435,7 @@ function PastPeriodSheet({
     <Sheet open={open} onClose={onClose} title="Log a past period">
       <div className="space-y-4">
         <p className="text-sm text-ink-soft">
-          Add periods from the last 12 months. Adding 3+ cycles unlocks accurate next-period &amp; ovulation estimates right away.
+          Add periods from the last 12 months. 3+ cycles unlock accurate predictions right away.
         </p>
 
         {addedCount > 0 && (
@@ -475,7 +494,7 @@ function PastPeriodSheet({
               setError(null)
             }}
           />
-          <p className="field-hint">Not sure? Leave it blank and NumPy will estimate it automatically.</p>
+          <p className="field-hint">Leave blank to estimate automatically.</p>
         </div>
 
         <fieldset>
