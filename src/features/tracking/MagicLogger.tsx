@@ -148,7 +148,7 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
     }
   }
 
-  function toggleVoice() {
+  async function toggleVoice() {
     if (!speechSupported) {
       toast.show('Voice not supported here — use your keyboard mic or type.', 'error')
       inputRef.current?.focus()
@@ -168,11 +168,23 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
       return
     }
 
+    // Force Chrome/Safari to show the native Microphone permission popup
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        stream.getTracks().forEach((t) => t.stop())
+      } catch {
+        toast.show('Mic permission denied — allow Microphone in browser settings, or use your keyboard mic.', 'error')
+        inputRef.current?.focus()
+        return
+      }
+    }
+
     // Preserve any text already typed so voice appends cleanly
     prefixRef.current = text.trim()
     startRecognition('en-IN')
   }
-
+  
   function applyExample() {
     hapticTap()
     setDismissed([])
