@@ -15,12 +15,18 @@ interface SpeechEventLike {
   results: ArrayLike<ArrayLike<SpeechResultItem>>
 }
 
+interface SpeechErrorEventLike {
+  error?: string
+}
+
 interface SpeechRecLike {
   lang: string
   continuous: boolean
   interimResults: boolean
+  maxAlternatives: number
+  onstart: (() => void) | null
   onresult: ((e: SpeechEventLike) => void) | null
-  onerror: (() => void) | null
+  onerror: ((e: SpeechErrorEventLike) => void) | null
   onend: (() => void) | null
   start: () => void
   stop: () => void
@@ -47,13 +53,15 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
   const [listening, setListening] = useState(false)
   const [saving, setSaving] = useState(false)
   const [exampleIdx, setExampleIdx] = useState(0)
+
+  const inputRef = useRef<HTMLInputElement>(null)
   const recRef = useRef<SpeechRecLike | null>(null)
+  const prefixRef = useRef('')
 
   const speechSupported = Boolean(getSpeechCtor())
   const parsed = useMagicParser(text)
   const activeItems = parsed.items.filter((item) => !dismissed.includes(item.id))
 
-  // Reset dismissed chips when the input is cleared
   useEffect(() => {
     if (text.trim() === '' && dismissed.length > 0) setDismissed([])
   }, [text, dismissed.length])
@@ -64,10 +72,86 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
     }
   }, [])
 
-  function toggleVoice() {
+  function startRecognition(lang: 'en-IN' | 'en-US') {
     const Ctor = getSpeechCtor()
-    if (!Ctor) {
-      toast.show('Voice input is not supported in this browser — type instead.', 'error')
+    if (!Ctor) return
+
+    try {
+      const rec = new Ctor()
+      rec.lang = lang
+      rec.continuous = false
+      rec.interimResults = true
+      rec.maxAlternatives = 1
+
+      rec.onstart = () => {
+        setListening(true)
+      }
+
+      rec.onresult = (e) => {
+        let spoken = ''
+        for (let i = 0; i < e.results.length; i++) {
+          spoken += `${e.results[i][0]?.transcript ?? ''} `
+        }
+        const clean = spoken.trim()
+        const base = prefixRef.current
+        setText(base && clean ? `${base}, ${clean}` : clean || base)
+      }
+
+      rec.onerror = (e) => {
+        const code = e?.error ?? 'unknown'
+        setListening(false)
+
+        if (code === 'aborted') return
+
+        // Auto-fallback to en-US if the device doesn't have en-IN speech packs
+        if (code === 'language-not-supported' && lang === 'en-IN') {
+          startRecognition('en-US')
+          return
+        }
+
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          toast.show('Mic blocked — allow Microphone in browser settings, or use your keyboard mic.', 'error')
+          inputRef.current?.focus()
+          return
+        }
+
+        if (code === 'network') {
+          toast.show('This browser blocks web voice — tap your keyboard mic or type!', 'error')
+          inputRef.current?.focus()
+          return
+        }
+
+        if (code === 'audio-capture') {
+          toast.show('No microphone detected on this device.', 'error')
+          return
+        }
+
+        if (code === 'no-speech') {
+          toast.show("Didn't hear anything — tap mic and speak right away.", 'error')
+          return
+        }
+
+        toast.show(`Voice error (${code}) — try again or type it.`, 'error')
+      }
+
+      rec.onend = () => {
+        setListening(false)
+      }
+
+      recRef.current = rec
+      setListening(true)
+      rec.start()
+    } catch {
+      setListening(false)
+      toast.show('Mic could not start — use your keyboard mic or type.', 'error')
+      inputRef.current?.focus()
+    }
+  }
+
+  function toggleVoice() {
+    if (!speechSupported) {
+      toast.show('Voice not supported here — use your keyboard mic or type.', 'error')
+      inputRef.current?.focus()
       return
     }
     hapticTap()
@@ -80,35 +164,13 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       toast.show('Voice needs internet — typing works offline!', 'error')
+      inputRef.current?.focus()
       return
     }
 
-    try {
-      const rec = new Ctor()
-      rec.lang = 'en-IN'
-      rec.continuous = false
-      rec.interimResults = true
-      rec.onresult = (e) => {
-        let joined = ''
-        for (let i = 0; i < e.results.length; i++) {
-          joined += `${e.results[i][0]?.transcript ?? ''} `
-        }
-        setText(joined.trim())
-      }
-      rec.onerror = () => {
-        setListening(false)
-        toast.show("Couldn't hear that clearly — try again or type it.", 'error')
-      }
-      rec.onend = () => {
-        setListening(false)
-      }
-      recRef.current = rec
-      setListening(true)
-      rec.start()
-    } catch {
-      setListening(false)
-      toast.show('Mic permission was blocked.', 'error')
-    }
+    // Preserve any text already typed so voice appends cleanly
+    prefixRef.current = text.trim()
+    startRecognition('en-IN')
   }
 
   function applyExample() {
@@ -170,6 +232,7 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <input
+            ref={inputRef}
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -179,7 +242,7 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
                 void saveAll()
               }
             }}
-            placeholder={listening ? 'Listening in English / Hinglish…' : 'Say or type: "2 glass paani, 30m walk…"'}
+            placeholder={listening ? 'Listening… speak now' : 'Say or type: "2 glass paani, 30m walk…"'}
             aria-label="Quick log in English or Hinglish"
             className="w-full rounded-2xl bg-chalk px-3.5 py-2.5 pr-8 text-sm text-ink placeholder:text-ink-mute focus:outline-none focus:ring-2 focus:ring-ink/25"
           />
@@ -219,17 +282,17 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
         )}
       </div>
 
-      {/* Subtle 1-tap try example pill when empty */}
       {text.trim() === '' && (
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
-          <span className="text-[11px] font-semibold text-ink-mute">Magic log · Hinglish &amp; English</span>
+          <span className="text-[11px] font-semibold text-ink-mute">
+            {listening ? '🔴 Listening (tap mic to stop)' : 'Magic log · Hinglish & English'}
+          </span>
           <button type="button" onClick={applyExample} className="text-[11px] font-semibold text-sea hover:underline">
             Try example ›
           </button>
         </div>
       )}
 
-      {/* Live parsed preview chips + 1-tap Save All */}
       <AnimatePresence initial={false}>
         {activeItems.length > 0 && (
           <motion.div
