@@ -1,4 +1,4 @@
-﻿// Pure-TypeScript on-device Hinglish, Devanagari & English health log parser
+﻿// Multi-stage on-device Hinglish, Devanagari & English health log parser
 // (runs inside magicParser.worker.ts). Zero external APIs, zero model downloads.
 
 export type MagicMealType = 'breakfast' | 'lunch' | 'dinner'
@@ -19,6 +19,7 @@ export interface ParseResult {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-IN')
+const fmtCups = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''))
 
 const WATER_UNIT_ML: Record<string, number> = {
   ml: 1,
@@ -84,12 +85,13 @@ const DEVANAGARI_MAP: [RegExp, string][] = [
 const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/[।॥]/g, ' '],
   [/\b(?:uh|um|umm|erm|yaar|arre|are|bhai|bro|ji|please|pls|plz)\b/gi, ' '],
-  [/\b(?:paani|pani|panni|poni|jal|neer|paanee|paniye)\b/gi, 'water'],
-  [/\b(?:gilaas|gilas|glasss|glas|glss|gilaaz|gillas)\b/gi, 'glass'],
-  [/\b(?:botal|botl|bottel|botle|bottles)\b/gi, 'bottle'],
-  [/\b(?:siper|sipr|sippers)\b/gi, 'sipper'],
+  // Collapse stretched vowels in common Hinglish words (paaani -> paani, chaaai -> chai)
+  [/\bpa+n+i+\b|\bpa+a+n+i+\b|\bpon+i+\b|\bjal+\b|\bneer+\b|\bpaniye+\b/gi, 'water'],
+  [/\bg+i+la+s+\b|\bg+l+a+s+\b|\bg+l+s+\b|\bg+i+la+z+\b|\bg+i+l+a+s+\b/gi, 'glass'],
+  [/\bb+o+t+a+l+\b|\bb+o+t+l+e*\b|\bb+o+t+t+e+l+\b|\bbottles\b/gi, 'bottle'],
+  [/\bs+i+p+e+r+\b|\bs+i+p+r+\b|\bsippers\b/gi, 'sipper'],
   [/\b(?:ltrs?|litr|leter|liters?|litres?)\b/gi, 'litre'],
-  [/\b(?:chay|chaye|chaii|chaai|koffee|kafi|cofee)\b/gi, 'chai'],
+  [/\bch+a+i+\b|\bch+a+y+e*\b|\bk+o+f+f+e+e+\b|\bk+a+f+i+\b|\bc+o+f+e+e+\b/gi, 'chai'],
   [/\b(?:chaas|chhaas|chhas|buttermilk)\b/gi, 'buttermilk'],
   [/\b(?:kadam|kadm|kadams|stepz|stps|stepts)\b/gi, 'steps'],
   [/\b(?:ghanta|ghante|ghanty|ghnte|ghnta|hrs?|hr|hours?)\b/gi, 'hour'],
@@ -300,13 +302,13 @@ function parseWeight(text: string): number | null {
 
 function parseCaffeine(text: string): number | null {
   let cups = 0
-  const qtyRe = /\b(\d+)\s*(?:cup|glass)?\s*(?:of\s+)?chai\b/gi
+  const qtyRe = /\b(\d+(?:\.\d+)?)\s*(?:cup|glass)?\s*(?:of\s+)?chai\b/gi
   let m: RegExpExecArray | null
   while ((m = qtyRe.exec(text)) !== null) {
     const n = Number(m[1])
-    if (n >= 1 && n <= 10) cups += n
+    if (Number.isFinite(n) && n > 0 && n <= 10) cups += n
   }
-  if (cups > 0) return Math.min(10, cups)
+  if (cups > 0) return Math.min(10, Number(cups.toFixed(1)))
   if (/\bchai\b/i.test(text) && !/\bno\s+chai\b/i.test(text)) return 1
   return null
 }
@@ -415,7 +417,13 @@ export function parseMagicInput(raw: string): ParseResult {
 
   const caffeine = parseCaffeine(text)
   if (caffeine !== null) {
-    items.push({ id: 'caffeine', kind: 'caffeine_cups', cups: caffeine, label: `☕ ${caffeine} ${caffeine === 1 ? 'cup' : 'cups'}` })
+    const label = fmtCups(caffeine)
+    items.push({
+      id: 'caffeine',
+      kind: 'caffeine_cups',
+      cups: caffeine,
+      label: `☕ ${label} ${caffeine === 1 ? 'cup' : 'cups'}`,
+    })
   }
 
   const mood = parseMood(text)
