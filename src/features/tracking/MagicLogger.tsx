@@ -87,15 +87,16 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
         setListening(true)
       }
 
-      rec.onresult = (e) => {
-        let spoken = ''
-        for (let i = 0; i < e.results.length; i++) {
-          spoken += `${e.results[i][0]?.transcript ?? ''} `
-        }
-        const clean = spoken.trim()
-        const base = prefixRef.current
-        setText(base && clean ? `${base}, ${clean}` : clean || base)
-      }
+rec.onresult = (e) => {
+  const parts: string[] = []
+  for (let i = 0; i < e.results.length; i++) {
+    const t = e.results[i][0]?.transcript?.trim()
+    if (t) parts.push(t)
+  }
+  const spoken = parts.join(' ').trim()
+  const base = prefixRef.current
+  setText(base && spoken ? `${base}, ${spoken}` : spoken || base)
+}            
 
       rec.onerror = (e) => {
         const code = e?.error ?? 'unknown'
@@ -184,7 +185,7 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
     prefixRef.current = text.trim()
     startRecognition('en-IN')
   }
-  
+
   function applyExample() {
     hapticTap()
     setDismissed([])
