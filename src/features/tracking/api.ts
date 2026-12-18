@@ -119,9 +119,6 @@ export function useDayOf(uid: string, date: string, refetchInterval?: number) {
     enabled: Boolean(uid),
     refetchInterval,
     queryFn: async (): Promise<DayData> => {
-      const own = (table: string, columns: string) =>
-        supabase.from(table).select(columns).eq('user_id', uid).eq('log_date', date)
-
       const [weight, water, steps, mood, food, wellness] = await Promise.all([
         supabase.from('weight_logs').select('weight_kg').eq('user_id', uid).eq('log_date', date).maybeSingle(),
         supabase.from('water_logs').select('id,amount_ml').eq('user_id', uid).eq('log_date', date).order('logged_at', { ascending: true }),
@@ -170,7 +167,7 @@ export function usePeriodsOf(uid: string, enabled: boolean, refetchInterval?: nu
   })
 }
 
-/** The last `days` days of water, steps and weight (one row per day, from the daily_summaries view), plus mood. */
+/** The last `days` days of water, steps, weight, mood, and key wellness metrics for Trends & Correlation Lab. */
 export function useHistory(days = 60) {
   const uid = useUserId()
   const today = todayISO()
@@ -179,7 +176,7 @@ export function useHistory(days = 60) {
     enabled: Boolean(uid),
     queryFn: async () => {
       const from = addDaysISO(today, -(days - 1))
-      const [summary, mood] = await Promise.all([
+      const [summary, mood, wellness] = await Promise.all([
         supabase
           .from('daily_summaries')
           .select('log_date,water_ml,steps,weight_kg')
@@ -187,9 +184,23 @@ export function useHistory(days = 60) {
           .gte('log_date', from)
           .order('log_date', { ascending: true }),
         supabase.from('mood_logs').select('log_date,mood').eq('user_id', uid).gte('log_date', from).order('log_date', { ascending: true }),
+        supabase
+          .from('wellness_logs')
+          .select('log_date,metric,value')
+          .eq('user_id', uid)
+          .in('metric', ['sleep_hours', 'workout_minutes', 'energy', 'stress', 'caffeine_cups'])
+          .gte('log_date', from),
       ])
       if (summary.error) throw summary.error
       if (mood.error) throw mood.error
+      if (wellness.error) throw wellness.error
+
+      const wellnessByDate: Record<string, Record<string, number>> = {}
+      for (const row of (wellness.data ?? []) as { log_date: string; metric: string; value: number }[]) {
+        if (!wellnessByDate[row.log_date]) wellnessByDate[row.log_date] = {}
+        wellnessByDate[row.log_date][row.metric] = Number(row.value)
+      }
+
       return {
         days: ((summary.data ?? []) as { log_date: string; water_ml: number; steps: number | null; weight_kg: number | null }[]).map(
           (r): HistoryDay => ({
@@ -200,6 +211,7 @@ export function useHistory(days = 60) {
           }),
         ),
         moods: ((mood.data ?? []) as { log_date: string; mood: number }[]).map((m) => ({ date: m.log_date, mood: Number(m.mood) })),
+        wellness: wellnessByDate,
       }
     },
   })
@@ -214,22 +226,12 @@ function friendlyError(e: unknown): string {
   return "Couldn't save that. Check your connection and try again."
 }
 
-/**
- * Everything a person can change about one day's log. Each action returns true when it saved.
- *
- * Every change is shown on screen straight away. Online, the screen then reloads from the server
- * (which also undoes the change if the server refused it). Offline, the write waits in the outbox
- * (lib/offline) and the on-screen change stays until it syncs. New rows get their id here, on the
- * device, so a change can refer to a row that hasn't reached the server yet.
- */
 export function useActions(date: string) {
   const uid = useUserId()
   const qc = useQueryClient()
   const toast = useToast()
 
   const refresh = useCallback(async () => {
-    // While changes are waiting to sync, a reload would bring back the old server copy and make
-    // them look lost. The sync reloads everything once it is done.
     if (pendingCount() > 0) return
     await Promise.all(['day', 'history', 'latestWeight', 'periods', 'calendar'].map((k) => qc.invalidateQueries({ queryKey: [k, uid] })))
   }, [qc, uid])
@@ -243,7 +245,7 @@ export function useActions(date: string) {
         return true
       } catch (e) {
         toast.show(friendlyError(e), 'error')
-        await refresh() // also rolls back any optimistic change
+        await refresh()
         return false
       }
     },
@@ -271,7 +273,7 @@ export function useActions(date: string) {
         return run(() => supabase.from('water_logs').delete().eq('id', id).eq('user_id', uid))
       },
 
-      // ── steps and weight (one value per day, saving again replaces it) ──
+      // ── steps and weight ──
       setSteps: (steps: number) => {
         patchDay((d) => ({ ...d, steps }))
         return run(() => supabase.from('step_logs').upsert({ user_id: uid, log_date: date, steps }, { onConflict: 'user_id,log_date' }))
@@ -373,13 +375,13 @@ export function useActions(date: string) {
         patchPeriods((rows) => rows.filter((r) => r.id !== id))
         return run(() => supabase.from('period_logs').delete().eq('id', id).eq('user_id', uid))
       },
-      // The database caps a period at 15 days, so a forgotten one ends at day 15 at the latest.
       endPeriod: (id: string, start: string) => {
         const end = minISO(todayISO(), addDaysISO(start, 14))
         patchPeriods((rows) => rows.map((r) => (r.id === id ? { ...r, end_date: end } : r)))
         return run(() => supabase.from('period_logs').update({ end_date: end }).eq('id', id).eq('user_id', uid))
       },
-      // ── extra wellness metrics: a number saves it, null removes it ──
+
+      // ── extra wellness metrics ──
       saveWellness: (changes: Record<string, number | null>) => {
         const upserts = Object.entries(changes)
           .filter((e): e is [string, number] => e[1] !== null)
