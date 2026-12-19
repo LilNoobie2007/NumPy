@@ -5,6 +5,7 @@ import { useAuth } from '@/app/AuthProvider'
 import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toast'
 import { collectExport, dailyCsv, download } from '@/lib/exportData'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { clearOfflineData } from '@/lib/offline/store'
 import { todayISO } from '@/lib/dates'
 import { disablePush } from '@/lib/push'
@@ -12,21 +13,38 @@ import { supabase } from '@/lib/supabase'
 
 const CONFIRM_WORD = 'DELETE'
 
-/** Download your data, or delete your account for good. */
+/** Download your data, generate a doctor-ready PDF, or delete your account for good. */
 export function DataSection() {
   const { session } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const uid = session?.user.id ?? ''
-  const [busy, setBusy] = useState<'json' | 'csv' | null>(null)
+  const [busy, setBusy] = useState<'json' | 'csv' | 'pdf30' | 'pdf90' | null>(null)
   const [sheet, setSheet] = useState(false)
   const [typed, setTyped] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  async function exportPdf(days: 30 | 90) {
+    if (!uid || busy) return
+    hapticTap()
+    setBusy(days === 30 ? 'pdf30' : 'pdf90')
+    try {
+      const { generateDoctorPdf, shareOrDownloadPdf } = await import('@/lib/doctorPdf')
+      const { bytes, filename } = await generateDoctorPdf(uid, days)
+      const outcome = await shareOrDownloadPdf(bytes, filename)
+      hapticSuccess()
+      toast.show(outcome === 'shared' ? 'PDF ready to share.' : 'Doctor-ready PDF downloaded.')
+    } catch {
+      toast.show("Couldn't generate your PDF. Check your connection and try again.", 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function exportAs(kind: 'json' | 'csv') {
-    if (!uid) return
+    if (!uid || busy) return
     setBusy(kind)
     try {
       const exp = await collectExport(uid)
@@ -50,7 +68,6 @@ export function DataSection() {
       const { error: rpcError } = await supabase.rpc('delete_my_account')
       if (rpcError) throw rpcError
       await clearOfflineData()
-      // The account is gone, so a global sign-out would be refused. Clear this device only.
       await supabase.auth.signOut({ scope: 'local' })
       qc.clear()
       navigate('/', { replace: true })
@@ -69,6 +86,24 @@ export function DataSection() {
 
   return (
     <>
+      <section className="card" aria-labelledby="set-pdf">
+        <h2 id="set-pdf" className="text-xl font-bold">
+          Doctor-ready PDF report
+        </h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Clean English-only 2-page summary with your hydration, activity, weight trend, sleep, mood, and cycle log.
+        </p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <button type="button" className="btn-primary" onClick={() => void exportPdf(30)} disabled={busy !== null}>
+            {busy === 'pdf30' ? 'Building PDF…' : 'Last 30 days (PDF)'}
+          </button>
+          <button type="button" className="btn-quiet" onClick={() => void exportPdf(90)} disabled={busy !== null}>
+            {busy === 'pdf90' ? 'Building PDF…' : 'Last 90 days (PDF)'}
+          </button>
+        </div>
+        <p className="field-hint">Generated on your device — share directly to WhatsApp, Mail, or Drive, or save locally.</p>
+      </section>
+
       <section className="card" aria-labelledby="set-data">
         <h2 id="set-data" className="text-xl font-bold">
           Your data
