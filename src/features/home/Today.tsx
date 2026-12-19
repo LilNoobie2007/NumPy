@@ -24,6 +24,7 @@ import { StepsCard, WeightCard } from '@/features/tracking/StepsWeightCards'
 import { useRestDays } from '@/features/tracking/useRestDays'
 import { WaterCard } from '@/features/tracking/WaterCard'
 import { MicroHabitsStrip } from '@/features/tracking/MicroHabitsStrip'
+import { WhatsNewSheet } from '@/components/WhatsNewSheet'
 
 type RingKey = 'water' | 'steps' | 'weight'
 const RING_NAME: Record<RingKey, string> = { water: 'Water', steps: 'Steps', weight: 'Weight' }
@@ -373,6 +374,8 @@ export default function Today() {
           )}
         </>
       )}
+
+      <WhatsNewSheet />
 
       <Sheet open={whatsNewOpen} onClose={() => dismissWhatsNew(false)} title="New: Past periods & ovulation ✨">
         <div className="space-y-3 text-sm text-ink-soft">
