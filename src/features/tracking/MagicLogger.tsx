@@ -87,16 +87,16 @@ export function MagicLogger({ day, actions }: { day: DayData; actions: Actions }
         setListening(true)
       }
 
-rec.onresult = (e) => {
-  const parts: string[] = []
-  for (let i = 0; i < e.results.length; i++) {
-    const t = e.results[i][0]?.transcript?.trim()
-    if (t) parts.push(t)
-  }
-  const spoken = parts.join(' ').trim()
-  const base = prefixRef.current
-  setText(base && spoken ? `${base}, ${spoken}` : spoken || base)
-}            
+      rec.onresult = (e) => {
+        const parts: string[] = []
+        for (let i = 0; i < e.results.length; i++) {
+          const t = e.results[i][0]?.transcript?.trim()
+          if (t) parts.push(t)
+        }
+        const spoken = parts.join(' ').trim()
+        const base = prefixRef.current
+        setText(base && spoken ? `${base}, ${spoken}` : spoken || base)
+      }
 
       rec.onerror = (e) => {
         const code = e?.error ?? 'unknown'
@@ -104,7 +104,6 @@ rec.onresult = (e) => {
 
         if (code === 'aborted') return
 
-        // Auto-fallback to en-US if the device doesn't have en-IN speech packs
         if (code === 'language-not-supported' && lang === 'en-IN') {
           startRecognition('en-US')
           return
@@ -169,7 +168,6 @@ rec.onresult = (e) => {
       return
     }
 
-    // Force Chrome/Safari to show the native Microphone permission popup
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -181,7 +179,6 @@ rec.onresult = (e) => {
       }
     }
 
-    // Preserve any text already typed so voice appends cleanly
     prefixRef.current = text.trim()
     startRecognition('en-IN')
   }
@@ -234,6 +231,7 @@ rec.onresult = (e) => {
       const count = activeItems.length
       sparklePop({ x: 0.5, y: 0.35 })
       hapticSuccess()
+      prefixRef.current = ''
       setText('')
       setDismissed([])
       toast.show(`Logged ${count} ${count === 1 ? 'item' : 'items'} in one tap!`)
@@ -241,7 +239,7 @@ rec.onresult = (e) => {
   }
 
   return (
-    <section className="card !p-3.5" aria-label="Quick Hinglish logger">
+    <section className="card !p-3.5" aria-label="Quick logger">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <input
@@ -255,7 +253,7 @@ rec.onresult = (e) => {
                 void saveAll()
               }
             }}
-            placeholder={listening ? 'Listening… speak now' : 'Say or type: "2 glass paani, 30m walk…"'}
+            placeholder={listening ? 'Listening… speak now' : 'Say or type: "2 glass paani…"'}
             aria-label="Quick log in English or Hinglish"
             className="w-full rounded-2xl bg-chalk px-3.5 py-2.5 pr-8 text-sm text-ink placeholder:text-ink-mute focus:outline-none focus:ring-2 focus:ring-ink/25"
           />
@@ -263,6 +261,7 @@ rec.onresult = (e) => {
             <button
               type="button"
               onClick={() => {
+                prefixRef.current = ''
                 setText('')
                 setDismissed([])
               }}
@@ -277,7 +276,7 @@ rec.onresult = (e) => {
         {speechSupported && (
           <button
             type="button"
-            onClick={toggleVoice}
+            onClick={() => void toggleVoice()}
             aria-pressed={listening}
             aria-label={listening ? 'Stop voice logging' : 'Start voice logging'}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl transition active:scale-95 ${
@@ -297,10 +296,10 @@ rec.onresult = (e) => {
 
       {text.trim() === '' && (
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
-          <span className="text-[11px] font-semibold text-ink-mute">
-            {listening ? '🔴 Listening (tap mic to stop)' : 'Magic log · Hinglish & English'}
+          <span className="truncate text-[11px] font-semibold text-ink-mute">
+            {listening ? '🔴 Listening (tap mic to stop)' : 'Quick log · English & Hinglish'}
           </span>
-          <button type="button" onClick={applyExample} className="text-[11px] font-semibold text-sea hover:underline">
+          <button type="button" onClick={applyExample} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-sea hover:underline">
             Try example ›
           </button>
         </div>

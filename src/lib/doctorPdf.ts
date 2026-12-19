@@ -1,7 +1,6 @@
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { supabase } from '@/lib/supabase'
 
-/** Strips emojis/non-Latin1 chars so standard PDF Helvetica never throws an encoding error. */
 function pdfSafe(text: string): string {
   return text.replace(/[^\x20-\x7E]/g, '').trim()
 }
@@ -24,6 +23,8 @@ export async function generateDoctorPdf(uid: string, rangeDays: 30 | 90): Promis
 
   const endDate = todayISO()
   const startDate = addDaysISO(endDate, -(rangeDays - 1))
+  const reportId = `NPY-${endDate.replace(/-/g, '')}-${rangeDays}D`
+  const year = new Date().getFullYear()
 
   const [profileRes, goalsRes, sumRes, wellRes, moodRes, periodRes] = await Promise.all([
     supabase.from('profiles').select('name,dob,height_cm,tracks_periods').eq('id', uid).maybeSingle(),
@@ -83,173 +84,228 @@ export async function generateDoctorPdf(uid: string, rangeDays: 30 | 90): Promis
   const stepsGoal = goals.find((g) => g.metric === 'steps')?.target_value ?? null
 
   const doc = await PDFDocument.create()
+  doc.setTitle(`NumPy Personal Health Report (${rangeDays} Days)`)
+  doc.setAuthor('NumPy · Kevin Makwana')
+  doc.setSubject('Self-reported personal wellness summary')
+
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
 
-  const ink = rgb(0.11, 0.1, 0.29)
-  const muted = rgb(0.42, 0.43, 0.52)
-  const accent = rgb(0.84, 0.13, 0.29)
-  const line = rgb(0.88, 0.89, 0.93)
-  const cardBg = rgb(0.97, 0.97, 0.99)
+  const W = 595.28
+  const H = 841.89
+  const M = 44
 
-  // ── PAGE 1: Plain-English Snapshot ──
-  const p1 = doc.addPage([595.28, 841.89]) // A4
-  let y = 790
+  const navy = rgb(0.11, 0.1, 0.29)
+  const crimson = rgb(0.84, 0.13, 0.29)
+  const ink = rgb(0.12, 0.13, 0.22)
+  const muted = rgb(0.42, 0.44, 0.52)
+  const border = rgb(0.86, 0.88, 0.92)
+  const surface = rgb(0.97, 0.97, 0.99)
+  const zebra = rgb(0.95, 0.96, 0.98)
+  const white = rgb(1, 1, 1)
 
-  p1.drawText('NumPy', { x: 48, y, size: 22, font: bold, color: accent })
-  p1.drawText('Personal Health Summary', { x: 132, y: y + 3, size: 16, font: bold, color: ink })
-  y -= 20
-  p1.drawText(
-    pdfSafe(`Patient: ${profile?.name || 'User'}   |   Window: ${startDate} to ${endDate} (${rangeDays} days)   |   Generated: ${endDate}`),
-    { x: 48, y, size: 9.5, font, color: muted },
-  )
+  const drawRight = (page: ReturnType<typeof doc.addPage>, text: string, rightX: number, y: number, size: number, f = font, color = ink) => {
+    const safe = pdfSafe(text)
+    const tw = f.widthOfTextAtSize(safe, size)
+    page.drawText(safe, { x: rightX - tw, y, size, font: f, color })
+  }
+
+  const drawHeader = (page: ReturnType<typeof doc.addPage>, subtitle: string) => {
+    // Top navy banner
+    page.drawRectangle({ x: 0, y: H - 78, width: W, height: 78, color: navy })
+    // Crimson accent bar
+    page.drawRectangle({ x: 0, y: H - 82, width: W, height: 4, color: crimson })
+    // Brand emblem (clean medical plus inside rounded badge)
+    page.drawRectangle({ x: M, y: H - 56, width: 32, height: 32, color: crimson })
+    page.drawRectangle({ x: M + 13, y: H - 48, width: 6, height: 16, color: white })
+    page.drawRectangle({ x: M + 8, y: H - 43, width: 16, height: 6, color: white })
+
+    page.drawText('NumPy', { x: M + 42, y: H - 38, size: 18, font: bold, color: white })
+    page.drawText(pdfSafe(subtitle), { x: M + 42, y: H - 54, size: 9.5, font, color: rgb(0.78, 0.8, 0.9) })
+
+    drawRight(page, `REPORT ID: ${reportId}`, W - M, H - 36, 8.5, bold, rgb(0.85, 0.87, 0.95))
+    drawRight(page, `Generated: ${endDate}`, W - M, H - 51, 8.5, font, rgb(0.75, 0.77, 0.88))
+  }
+
+  const drawFooter = (page: ReturnType<typeof doc.addPage>, pageNum: number, totalPages: number) => {
+    page.drawLine({ start: { x: M, y: 50 }, end: { x: W - M, y: 50 }, thickness: 0.75, color: border })
+    page.drawText(
+      'Self-reported personal wellness log for informational & clinician review. Not a medical diagnosis.',
+      { x: M, y: 36, size: 7.5, font, color: muted },
+    )
+    page.drawText(
+      pdfSafe(`© ${year} Kevin Makwana · NumPy Health Tracking. All rights reserved.`),
+      { x: M, y: 24, size: 7.5, font: bold, color: muted },
+    )
+    drawRight(page, `Page ${pageNum} of ${totalPages}`, W - M, 24, 8, bold, muted)
+  }
+
+  // ── PAGE 1: Executive Wellness Summary ──
+  const p1 = doc.addPage([W, H])
+  drawHeader(p1, 'PERSONAL HEALTH & WELLNESS SUMMARY')
+
+  let y = H - 108
+
+  // Patient Information Box
+  p1.drawRectangle({ x: M, y: y - 58, width: W - M * 2, height: 64, color: surface, borderColor: border, borderWidth: 0.75 })
+  p1.drawText('PATIENT INFORMATION', { x: M + 14, y: y - 12, size: 8, font: bold, color: crimson })
+
+  p1.drawText('Name:', { x: M + 14, y: y - 30, size: 9, font: bold, color: muted })
+  p1.drawText(pdfSafe(profile?.name || 'User'), { x: M + 56, y: y - 30, size: 9.5, font: bold, color: ink })
+  p1.drawText('DOB:', { x: M + 14, y: y - 46, size: 9, font: bold, color: muted })
+  p1.drawText(pdfSafe(profile?.dob || 'Not set'), { x: M + 56, y: y - 46, size: 9.5, font, color: ink })
+
+  const midX = W / 2 + 10
+  p1.drawText('Window:', { x: midX, y: y - 30, size: 9, font: bold, color: muted })
+  p1.drawText(pdfSafe(`${startDate} to ${endDate} (${rangeDays}d)`), { x: midX + 52, y: y - 30, size: 9.5, font, color: ink })
+  p1.drawText('Height / Logs:', { x: midX, y: y - 46, size: 9, font: bold, color: muted })
+  p1.drawText(pdfSafe(`${profile?.height_cm ? `${profile.height_cm} cm` : '-'}  |  ${summaries.length}/${rangeDays} active days`), {
+    x: midX + 70,
+    y: y - 46,
+    size: 9.5,
+    font,
+    color: ink,
+  })
+
+  y -= 86
+
+  // Section 1: 2x2 KPI Grid
+  p1.drawText('1. KEY WELLNESS METRICS', { x: M, y, size: 10.5, font: bold, color: navy })
   y -= 14
-  p1.drawLine({ start: { x: 48, y }, end: { x: 547, y }, thickness: 1, color: line })
-  y -= 28
 
-  p1.drawText('1. Plain-English Overview', { x: 48, y, size: 13, font: bold, color: ink })
-  y -= 20
-
-  const metrics: [string, string, string][] = [
+  const cards: [string, string, string][] = [
     [
-      'Daily Hydration',
+      'DAILY HYDRATION',
       avgWater ? `${Math.round(avgWater).toLocaleString('en-US')} ml / day` : 'No logs',
-      waterGoal ? `Target: ${waterGoal.toLocaleString('en-US')} ml (${waterVals.length} days logged)` : `${waterVals.length} days logged`,
+      waterGoal ? `Goal: ${waterGoal.toLocaleString('en-US')} ml  (${waterVals.length}d logged)` : `${waterVals.length} days logged`,
     ],
     [
-      'Daily Activity',
+      'DAILY ACTIVITY',
       avgSteps ? `${Math.round(avgSteps).toLocaleString('en-US')} steps / day` : 'No logs',
-      stepsGoal ? `Target: ${stepsGoal.toLocaleString('en-US')} steps (${stepVals.length} days logged)` : `${stepVals.length} days logged`,
+      stepsGoal ? `Goal: ${stepsGoal.toLocaleString('en-US')} steps  (${stepVals.length}d logged)` : `${stepVals.length} days logged`,
     ],
     [
-      'Body Weight',
-      latestWeight !== null ? `${latestWeight.toFixed(1)} kg (latest)` : 'No logs',
+      'BODY WEIGHT',
+      latestWeight !== null ? `${latestWeight.toFixed(1)} kg` : 'No logs',
       weightDelta !== null
-        ? `Change over window: ${weightDelta >= 0 ? '+' : ''}${weightDelta.toFixed(1)} kg (${weightVals.length} entries)`
-        : `${weightVals.length} entries`,
+        ? `Window change: ${weightDelta >= 0 ? '+' : ''}${weightDelta.toFixed(1)} kg (${weightVals.length} entries)`
+        : `${weightVals.length} entries logged`,
     ],
     [
-      'Sleep & Exercise',
-      avgSleep ? `${avgSleep.toFixed(1)} hrs sleep / night` : 'No sleep logs',
-      avgWorkout ? `Avg active workout: ${Math.round(avgWorkout)} min (${workoutVals.length} sessions)` : 'No workout minutes logged',
+      'SLEEP & WORKOUTS',
+      avgSleep ? `${avgSleep.toFixed(1)} hrs / night` : 'No sleep logs',
+      avgWorkout ? `Avg workout: ${Math.round(avgWorkout)} min (${workoutVals.length} sessions)` : 'No workout minutes logged',
     ],
   ]
 
-  for (const [title, primary, sub] of metrics) {
-    p1.drawRectangle({ x: 48, y: y - 44, width: 499, height: 50, color: cardBg, borderColor: line, borderWidth: 0.75 })
-    p1.drawText(title, { x: 62, y: y - 14, size: 10, font: bold, color: muted })
-    p1.drawText(pdfSafe(primary), { x: 62, y: y - 32, size: 13, font: bold, color: ink })
-    p1.drawText(pdfSafe(sub), { x: 270, y: y - 30, size: 9.5, font, color: muted })
-    y -= 62
-  }
+  const gap = 14
+  const cardW = (W - M * 2 - gap) / 2
+  const cardH = 74
 
-  y -= 10
-  p1.drawText('2. Mood & Wellbeing Distribution', { x: 48, y, size: 13, font: bold, color: ink })
-  y -= 20
+  cards.forEach(([label, value, sub], idx) => {
+    const col = idx % 2
+    const row = Math.floor(idx / 2)
+    const cx = M + col * (cardW + gap)
+    const cy = y - row * (cardH + gap) - cardH
 
+    p1.drawRectangle({ x: cx, y: cy, width: cardW, height: cardH, color: surface, borderColor: border, borderWidth: 0.75 })
+    p1.drawRectangle({ x: cx, y: cy + cardH - 3, width: cardW, height: 3, color: col === 0 ? navy : crimson })
+    p1.drawText(label, { x: cx + 14, y: cy + cardH - 20, size: 8, font: bold, color: muted })
+    p1.drawText(pdfSafe(value), { x: cx + 14, y: cy + cardH - 42, size: 15, font: bold, color: ink })
+    p1.drawText(pdfSafe(sub), { x: cx + 14, y: cy + 14, size: 8.5, font, color: muted })
+  })
+
+  y -= cardH * 2 + gap + 32
+
+  // Section 2: Mood Distribution
+  p1.drawText('2. MOOD & WELLBEING DISTRIBUTION', { x: M, y, size: 10.5, font: bold, color: navy })
+  y -= 16
+
+  p1.drawRectangle({ x: M, y: y - 54, width: W - M * 2, height: 58, color: surface, borderColor: border, borderWidth: 0.75 })
   const moodCounts = [5, 4, 3, 2, 1].map((m) => ({
     label: MOOD_LABELS[m],
     count: moods.filter((x) => x.mood === m).length,
   }))
-  const moodLine =
-    moods.length > 0
-      ? moodCounts.map((m) => `${m.label}: ${m.count}`).join('   |   ')
-      : 'No mood entries logged during this period.'
-  p1.drawText(moodLine, { x: 48, y, size: 10.5, font, color: ink })
 
-  y -= 36
-  p1.drawText('3. Profile Baseline', { x: 48, y, size: 13, font: bold, color: ink })
-  y -= 18
-  const baseline = [
-    profile?.dob ? `Date of birth: ${profile.dob}` : null,
-    profile?.height_cm ? `Height: ${profile.height_cm} cm` : null,
-    `Logged days in window: ${summaries.length} / ${rangeDays}`,
-  ]
-    .filter(Boolean)
-    .join('   |   ')
-  p1.drawText(pdfSafe(baseline), { x: 48, y, size: 10, font, color: muted })
-
-  p1.drawText(
-    'Self-reported personal wellness summary generated by NumPy. Informational only; not a medical diagnosis.',
-    { x: 48, y: 36, size: 8.5, font, color: muted },
-  )
-
-  // ── PAGE 2: Doctor Clinical Log ──
-  const p2 = doc.addPage([595.28, 841.89])
-  y = 790
-
-  p2.drawText('NumPy · Clinical Data Log', { x: 48, y, size: 16, font: bold, color: ink })
-  y -= 18
-  p2.drawText(pdfSafe(`Patient: ${profile?.name || 'User'}   |   Recent daily records (${startDate} to ${endDate})`), {
-    x: 48,
-    y,
-    size: 9.5,
-    font,
-    color: muted,
+  const slotW = (W - M * 2) / 5
+  moodCounts.forEach((m, i) => {
+    const sx = M + i * slotW + 16
+    p1.drawText(m.label.toUpperCase(), { x: sx, y: y - 16, size: 8, font: bold, color: muted })
+    p1.drawText(`${m.count} ${m.count === 1 ? 'day' : 'days'}`, { x: sx, y: y - 38, size: 12, font: bold, color: m.count > 0 ? ink : muted })
   })
+
+  drawFooter(p1, 1, 2)
+
+  // ── PAGE 2: Clinical Data Log ──
+  const p2 = doc.addPage([W, H])
+  drawHeader(p2, 'CLINICAL DAILY LOG & CYCLE HISTORY')
+
+  y = H - 108
+  p2.drawText(`DAILY RECORDS (${startDate} TO ${endDate})`, { x: M, y, size: 10.5, font: bold, color: navy })
   y -= 14
-  p2.drawLine({ start: { x: 48, y }, end: { x: 547, y }, thickness: 1, color: line })
-  y -= 24
 
-  // Table header
-  const cols = [
-    { label: 'Date', x: 48 },
-    { label: 'Weight (kg)', x: 145 },
-    { label: 'Water (ml)', x: 235 },
-    { label: 'Steps', x: 325 },
-    { label: 'Sleep (h)', x: 410 },
-    { label: 'Mood', x: 485 },
-  ]
-  for (const c of cols) p2.drawText(c.label, { x: c.x, y, size: 9.5, font: bold, color: ink })
-  y -= 8
-  p2.drawLine({ start: { x: 48, y }, end: { x: 547, y }, thickness: 0.75, color: line })
-  y -= 15
+  // Table header band
+  p2.drawRectangle({ x: M, y: y - 22, width: W - M * 2, height: 22, color: navy })
+  p2.drawText('Date', { x: M + 10, y: y - 15, size: 8.5, font: bold, color: white })
+  drawRight(p2, 'Weight (kg)', M + 170, y - 15, 8.5, bold, white)
+  drawRight(p2, 'Water (ml)', M + 260, y - 15, 8.5, bold, white)
+  drawRight(p2, 'Steps', M + 350, y - 15, 8.5, bold, white)
+  drawRight(p2, 'Sleep (h)', M + 425, y - 15, 8.5, bold, white)
+  drawRight(p2, 'Mood', W - M - 10, y - 15, 8.5, bold, white)
+  y -= 22
 
-  const rows = summaries.slice(0, 26)
+  const rows = summaries.slice(0, 24)
   if (rows.length === 0) {
-    p2.drawText('No daily logs recorded in this date range.', { x: 48, y, size: 10, font, color: muted })
-    y -= 20
+    p2.drawText('No daily logs recorded in this date range.', { x: M + 10, y: y - 20, size: 9.5, font, color: muted })
+    y -= 30
   } else {
-    for (const r of rows) {
+    rows.forEach((r, idx) => {
+      const rowH = 19
+      if (idx % 2 === 1) {
+        p2.drawRectangle({ x: M, y: y - rowH, width: W - M * 2, height: rowH, color: zebra })
+      }
+      const ty = y - 13
       const w = wellByDate.get(r.log_date)
       const moodNum = moodByDate.get(r.log_date)
-      p2.drawText(r.log_date, { x: 48, y, size: 9.5, font, color: ink })
-      p2.drawText(r.weight_kg !== null ? r.weight_kg.toFixed(1) : '-', { x: 145, y, size: 9.5, font, color: ink })
-      p2.drawText(r.water_ml ? String(r.water_ml) : '-', { x: 235, y, size: 9.5, font, color: ink })
-      p2.drawText(r.steps ? r.steps.toLocaleString('en-US') : '-', { x: 325, y, size: 9.5, font, color: ink })
-      p2.drawText(w?.sleep_hours ? w.sleep_hours.toFixed(1) : '-', { x: 410, y, size: 9.5, font, color: ink })
-      p2.drawText(moodNum ? MOOD_LABELS[moodNum] ?? String(moodNum) : '-', { x: 485, y, size: 9.5, font, color: ink })
-      y -= 17
-    }
+
+      p2.drawText(r.log_date, { x: M + 10, y: ty, size: 8.5, font, color: ink })
+      drawRight(p2, r.weight_kg !== null ? r.weight_kg.toFixed(1) : '-', M + 170, ty, 8.5)
+      drawRight(p2, r.water_ml ? r.water_ml.toLocaleString('en-US') : '-', M + 260, ty, 8.5)
+      drawRight(p2, r.steps ? r.steps.toLocaleString('en-US') : '-', M + 350, ty, 8.5)
+      drawRight(p2, w?.sleep_hours ? w.sleep_hours.toFixed(1) : '-', M + 425, ty, 8.5)
+      drawRight(p2, moodNum ? MOOD_LABELS[moodNum] ?? '-' : '-', W - M - 10, ty, 8.5, moodNum ? bold : font)
+      y -= rowH
+    })
   }
 
-  // Optional Cycle Log (only if user tracks periods or has entries)
+  p2.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.75, color: border })
+
+  // Cycle summary box (only if user tracks periods or has entries)
   if (profile?.tracks_periods || periods.length > 0) {
-    y -= 16
-    p2.drawText('Menstrual Cycle Log (Last 180 Days)', { x: 48, y, size: 12, font: bold, color: ink })
-    y -= 16
+    y -= 26
+    p2.drawText('MENSTRUAL CYCLE LOG (LAST 180 DAYS)', { x: M, y, size: 10, font: bold, color: navy })
+    y -= 12
+    const boxH = Math.max(38, Math.min(periods.length, 6) * 16 + 20)
+    p2.drawRectangle({ x: M, y: y - boxH, width: W - M * 2, height: boxH, color: surface, borderColor: border, borderWidth: 0.75 })
     if (periods.length === 0) {
-      p2.drawText('Period tracking enabled; no entries logged in the last 180 days.', { x: 48, y, size: 9.5, font, color: muted })
+      p2.drawText('Period tracking enabled; no cycle entries logged in the last 180 days.', { x: M + 12, y: y - 22, size: 9, font, color: muted })
     } else {
-      for (const p of periods.slice(0, 8)) {
+      let py = y - 18
+      for (const p of periods.slice(0, 6)) {
         const flow = p.flow ? `Flow: ${p.flow}` : 'Logged'
-        const sym = p.symptoms && p.symptoms.length > 0 ? ` · Symptoms: ${p.symptoms.join(', ')}` : ''
-        p2.drawText(pdfSafe(`${p.log_date}  —  ${flow}${sym}`), { x: 48, y, size: 9.5, font, color: ink })
-        y -= 15
+        const sym = p.symptoms && p.symptoms.length > 0 ? `  |  Symptoms: ${p.symptoms.join(', ')}` : ''
+        p2.drawText(pdfSafe(`${p.log_date}   -   ${flow}${sym}`), { x: M + 12, y: py, size: 8.5, font, color: ink })
+        py -= 15
       }
     }
   }
 
-  p2.drawText(
-    'Page 2 of 2 · Self-reported wellness log for clinician review. Not a diagnostic record.',
-    { x: 48, y: 36, size: 8.5, font, color: muted },
-  )
+  drawFooter(p2, 2, 2)
 
   const bytes = await doc.save()
   return { bytes, filename: `numpy-health-report-${rangeDays}d-${endDate}.pdf` }
 }
 
-/** Shares natively on mobile (WhatsApp / Mail / Drive) or falls back to direct file download. */
 export async function shareOrDownloadPdf(bytes: Uint8Array, filename: string): Promise<'shared' | 'downloaded'> {
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
   const file = new File([blob], filename, { type: 'application/pdf' })
@@ -259,7 +315,6 @@ export async function shareOrDownloadPdf(bytes: Uint8Array, filename: string): P
       await navigator.share({ files: [file], title: 'NumPy Health Summary' })
       return 'shared'
     } catch (e) {
-      // If user dismissed share sheet, don't force a duplicate download
       if (e instanceof DOMException && e.name === 'AbortError') return 'shared'
     }
   }

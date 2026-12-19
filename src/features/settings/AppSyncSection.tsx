@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { useToast } from '@/components/Toast'
 import { supabase } from '@/lib/supabase'
 import { useUserId } from '@/features/tracking/api'
@@ -101,7 +102,7 @@ export function AppSyncSection() {
       })
       if (!res.ok) throw new Error('ping_failed')
       await qc.invalidateQueries({ queryKey: ['syncToken', uid] })
-      toast.show('Sync endpoint verified!')
+      toast.show('Connection verified!')
     } catch {
       toast.show("Test didn't reach the sync service. Check your connection.", 'error')
     } finally {
@@ -122,7 +123,7 @@ export function AppSyncSection() {
             </p>
           </div>
           {info.data && (
-            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               Active
             </span>
           )}
@@ -140,7 +141,7 @@ export function AppSyncSection() {
               <p className="mt-1.5 text-xs text-ink-mute">
                 {info.data.last_synced_at
                   ? `Last synced ${relFmt.format(new Date(info.data.last_synced_at))}${info.data.last_summary ? ` · ${info.data.last_summary}` : ''}`
-                  : 'No sync received yet — connect your phone below.'}
+                  : 'No sync received yet — open the phone setup guide below.'}
               </p>
             </div>
 
@@ -151,12 +152,12 @@ export function AppSyncSection() {
                 </p>
                 <code className="block break-all rounded-xl bg-surface px-3 py-2 font-mono text-xs text-ink">{freshToken}</code>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn-ink !min-h-[40px] flex-1 !px-4 text-sm" onClick={() => void copy(freshToken, 'Sync key')}>
+                  <button type="button" className="btn-ink !min-h-[40px] flex-1 whitespace-nowrap !px-4 text-sm" onClick={() => void copy(freshToken, 'Sync key')}>
                     Copy key
                   </button>
                   <button
                     type="button"
-                    className="btn-quiet !min-h-[40px] flex-1 !px-4 text-sm"
+                    className="btn-quiet !min-h-[40px] flex-1 whitespace-nowrap !px-4 text-sm"
                     disabled={busy !== null}
                     onClick={() => void testConnection()}
                   >
@@ -166,17 +167,17 @@ export function AppSyncSection() {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-quiet !min-h-[44px] flex-1 text-sm" disabled={busy !== null} onClick={() => void generateKey()}>
-                {busy === 'rotate' ? 'Generating…' : 'Rotate key'}
+            <div className="flex gap-2">
+              <button type="button" className="btn-quiet !min-h-[44px] flex-1 whitespace-nowrap text-sm" disabled={busy !== null} onClick={() => void generateKey()}>
+                {busy === 'rotate' ? 'Creating…' : 'New key'}
               </button>
               <button
                 type="button"
-                className="btn-quiet !min-h-[44px] flex-1 !border-heart-dark/40 text-sm !text-heart-dark"
+                className="btn-quiet !min-h-[44px] flex-1 whitespace-nowrap !border-heart-dark/40 text-sm !text-heart-dark"
                 disabled={busy !== null}
                 onClick={() => void disconnect()}
               >
-                {busy === 'revoke' ? 'Disconnecting…' : 'Disconnect'}
+                {busy === 'revoke' ? 'Stopping…' : 'Disconnect'}
               </button>
             </div>
           </div>
@@ -187,18 +188,19 @@ export function AppSyncSection() {
         )}
       </section>
 
-      <section className="card space-y-3.5" aria-labelledby="sync-setup-heading">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="sync-setup-heading" className="text-lg font-bold">
-            One-time phone setup
-          </h2>
-          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-full border border-ink/10 bg-chalk p-0.5 text-xs font-semibold">
+      <CollapsibleCard
+        title="Phone setup guide"
+        defaultOpen={!info.data}
+        badge={<span className="rounded-full bg-chalk px-2.5 py-0.5 text-[11px] font-semibold text-ink-mute">One-time</span>}
+      >
+        <div className="space-y-3.5">
+          <div role="tablist" className="inline-flex gap-1 rounded-full border border-ink/10 bg-chalk p-1 text-xs font-semibold">
             <button
               type="button"
               role="tab"
               aria-selected={platform === 'android'}
               onClick={() => setPlatform('android')}
-              className={`rounded-full px-3 py-1.5 transition ${platform === 'android' ? 'bg-ink text-chalk' : 'text-ink-soft'}`}
+              className={`whitespace-nowrap rounded-full px-4 py-1.5 transition ${platform === 'android' ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft'}`}
             >
               Android
             </button>
@@ -207,59 +209,59 @@ export function AppSyncSection() {
               role="tab"
               aria-selected={platform === 'ios'}
               onClick={() => setPlatform('ios')}
-              className={`rounded-full px-3 py-1.5 transition ${platform === 'ios' ? 'bg-ink text-chalk' : 'text-ink-soft'}`}
+              className={`whitespace-nowrap rounded-full px-4 py-1.5 transition ${platform === 'ios' ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft'}`}
             >
               iPhone
             </button>
           </div>
-        </div>
 
-        <div className="rounded-2xl bg-chalk/80 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink-mute">Webhook URL</span>
-            <button type="button" className="link-action !min-h-[32px] !px-3 !text-xs" onClick={() => void copy(endpoint, 'Webhook URL')}>
-              Copy URL
-            </button>
+          <div className="rounded-2xl bg-chalk/80 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-ink-mute">Sync link</span>
+              <button type="button" className="link-action shrink-0 whitespace-nowrap !min-h-[32px] !px-3 !text-xs" onClick={() => void copy(endpoint, 'Sync link')}>
+                Copy link
+              </button>
+            </div>
+            <code className="mt-1 block break-all font-mono text-[11px] text-ink-soft">{endpoint}</code>
           </div>
-          <code className="mt-1 block break-all font-mono text-[11px] text-ink-soft">{endpoint}</code>
+
+          {platform === 'android' ? (
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-soft">
+              <li>
+                Turn on <strong>Health Connect</strong> inside <strong>Samsung Health</strong> or <strong>Apex Wear</strong> so your steps &amp; workouts sync automatically.
+              </li>
+              <li>
+                Install a free Health Connect bridge app (like <strong>HC Webhook</strong>), allow reading Steps &amp; Exercise, and paste the <strong>Sync link</strong> above.
+              </li>
+              <li>
+                Add header <code className="rounded bg-chalk px-1.5 py-0.5 font-mono text-xs text-ink">x-sync-token</code> with your sync key and set it to sync every 30–60 min.
+              </li>
+            </ol>
+          ) : (
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-soft">
+              <li>
+                Open Apple's <strong>Shortcuts</strong> app → <strong>Automation</strong> → <strong>New Automation</strong> (e.g., daily at 2 PM &amp; 9 PM).
+              </li>
+              <li>
+                Add <strong>Find Health Samples</strong> for today's <strong>Steps</strong> (plus optional Workouts &amp; Sleep).
+              </li>
+              <li>
+                Add <strong>Get Contents of URL</strong> → paste the <strong>Sync link</strong>, choose <strong>POST</strong>, set header{' '}
+                <code className="rounded bg-chalk px-1.5 py-0.5 font-mono text-xs text-ink">x-sync-token</code> to your key, and use the sample format below.
+              </li>
+            </ol>
+          )}
+
+          <details className="rounded-2xl border border-ink/10 bg-chalk/50 p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-ink">Advanced data format</summary>
+            <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-ink-soft">{SAMPLE_JSON}</pre>
+            <p className="mt-2 text-ink-mute">
+              Also accepts <code className="font-mono">heart_rate</code>, <code className="font-mono">weight_kg</code>, and optional{' '}
+              <code className="font-mono">date</code> (<code className="font-mono">YYYY-MM-DD</code>).
+            </p>
+          </details>
         </div>
-
-        {platform === 'android' ? (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-soft">
-            <li>
-              Enable <strong>Health Connect</strong> sync inside <strong>Samsung Health</strong> or <strong>Apex Wear</strong> so your steps &amp; workouts write to Android Health Connect.
-            </li>
-            <li>
-              Install a free Health Connect webhook bridge (like open-source <strong>HC Webhook</strong>), grant read permission for Steps &amp; Exercise, and paste the <strong>Webhook URL</strong> above.
-            </li>
-            <li>
-              Add header <code className="rounded bg-chalk px-1.5 py-0.5 font-mono text-xs text-ink">x-sync-token</code> with your personal sync key and set sync interval to 30–60 min.
-            </li>
-          </ol>
-        ) : (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-soft">
-            <li>
-              Open the built-in <strong>Shortcuts</strong> app → <strong>Automation</strong> → <strong>New Automation</strong> (e.g., daily at 2 PM &amp; 9 PM, run immediately).
-            </li>
-            <li>
-              Add <strong>Find Health Samples</strong> for today's <strong>Steps</strong> (and optional <strong>Workouts / Sleep</strong>).
-            </li>
-            <li>
-              Add <strong>Get Contents of URL</strong> → paste the <strong>Webhook URL</strong>, method <strong>POST</strong>, header{' '}
-              <code className="rounded bg-chalk px-1.5 py-0.5 font-mono text-xs text-ink">x-sync-token</code> = your key, and JSON body below.
-            </li>
-          </ol>
-        )}
-
-        <details className="rounded-2xl border border-ink/10 bg-chalk/50 p-3 text-xs">
-          <summary className="cursor-pointer font-semibold text-ink">Supported JSON fields</summary>
-          <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-ink-soft">{SAMPLE_JSON}</pre>
-          <p className="mt-2 text-ink-mute">
-            Also accepts <code className="font-mono">heart_rate</code>, <code className="font-mono">weight_kg</code>, and optional{' '}
-            <code className="font-mono">date</code> (<code className="font-mono">YYYY-MM-DD</code>). Repeated syncs keep your highest step count automatically.
-          </p>
-        </details>
-      </section>
+      </CollapsibleCard>
     </div>
   )
 }

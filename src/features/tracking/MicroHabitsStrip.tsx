@@ -41,7 +41,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 id="habits-heading" className="text-base font-bold">
-            Micro-habits
+            Daily habits
           </h2>
           {habits.length > 0 && (
             <span
@@ -59,14 +59,14 @@ export function MicroHabitsStrip({ date }: { date: string }) {
             hapticTap()
             setManageOpen(true)
           }}
-          className="rounded-full bg-chalk px-2.5 py-1 text-xs font-semibold text-ink-soft transition hover:bg-ink/10 active:scale-95"
+          className="shrink-0 whitespace-nowrap rounded-full bg-chalk px-3 py-1 text-xs font-semibold text-ink-soft transition hover:bg-ink/10 active:scale-95"
         >
           {habits.length === 0 ? '+ Add' : 'Edit'}
         </button>
       </div>
 
       {habits.length === 0 ? (
-        <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
+        <div className="mt-2.5 flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {PRESETS.map((p) => (
             <button
               key={p.title}
@@ -75,7 +75,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
                 hapticTap()
                 void actions.add(p.title, p.emoji)
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-ink/20 bg-chalk/60 px-3 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-ink/40 active:scale-95"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-ink/20 bg-chalk/60 px-3 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-ink/40 active:scale-95"
             >
               <span aria-hidden="true">{p.emoji}</span>
               <span>+ {p.title}</span>
@@ -83,7 +83,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
           ))}
         </div>
       ) : (
-        <ul className="mt-3 flex gap-2.5 overflow-x-auto pb-1" role="list">
+        <ul className="mt-3 flex gap-2.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="list">
           {habits.map((h) => {
             const done = doneSet.has(h.id)
             return (
@@ -121,12 +121,12 @@ export function MicroHabitsStrip({ date }: { date: string }) {
         </ul>
       )}
 
-      <Sheet open={manageOpen} onClose={() => setManageOpen(false)} title="Micro-habits">
+      <Sheet open={manageOpen} onClose={() => setManageOpen(false)} title="Daily habits">
         <div className="space-y-4">
           <form onSubmit={(e) => void submitNew(e)} className="space-y-3">
             <div>
               <label htmlFor="habit-title" className="field-label">
-                New micro-habit
+                New habit
               </label>
               <input
                 id="habit-title"
@@ -159,7 +159,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
             </div>
 
             <button type="submit" disabled={busy || !title.trim()} className="btn-primary w-full">
-              {busy ? 'Adding…' : 'Add micro-habit'}
+              {busy ? 'Adding…' : 'Add habit'}
             </button>
           </form>
 
@@ -169,7 +169,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
               <ul className="divide-y divide-ink/10">
                 {habits.map((h) => (
                   <li key={h.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <span className="text-sm font-semibold text-ink">
+                    <span className="truncate text-sm font-semibold text-ink">
                       <span className="mr-2" aria-hidden="true">
                         {h.emoji}
                       </span>
@@ -178,7 +178,7 @@ export function MicroHabitsStrip({ date }: { date: string }) {
                     <button
                       type="button"
                       onClick={() => void actions.remove(h.id)}
-                      className="link-action !min-h-[32px] !border-heart-dark/30 !px-3 !text-xs !text-heart-dark"
+                      className="link-action shrink-0 whitespace-nowrap !min-h-[32px] !border-heart-dark/30 !px-3 !text-xs !text-heart-dark"
                     >
                       Remove
                     </button>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { HabitHeatmap } from '@/components/HabitHeatmap'
 import { RING_COLORS } from '@/components/TripleHeart'
 import { BarChart, LineChart, type Point } from '@/components/charts'
@@ -18,7 +19,6 @@ function dayStats(points: Point[], goal: number) {
   return { count: logged.length, avg, met }
 }
 
-/** 7-day rolling average for every date in `days`, computed across the wider history map. */
 function movingAverage7d(days: readonly string[], byDate: ReadonlyMap<string, { weight_kg: number | null }>): Point[] {
   return days.map((d) => {
     const vals: number[] = []
@@ -146,23 +146,25 @@ export default function Trends() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold">Trends</h1>
-        <div role="group" aria-label="Time range" className="flex gap-2">
-          <button type="button" className="chip" aria-pressed={range === 7} onClick={() => switchRange(7)}>
+        <div role="group" aria-label="Time range" className="flex shrink-0 gap-2">
+          <button type="button" className="chip whitespace-nowrap" aria-pressed={range === 7} onClick={() => switchRange(7)}>
             7 days
           </button>
-          <button type="button" className="chip" aria-pressed={range === 30} onClick={() => switchRange(30)}>
+          <button type="button" className="chip whitespace-nowrap" aria-pressed={range === 30} onClick={() => switchRange(30)}>
             30 days
           </button>
         </div>
       </div>
 
-      {/* On-Device Pattern Lab (Web Worker) */}
+      {/* Private Pattern Insights */}
       <section className="card" aria-labelledby="pattern-lab-heading">
         <div className="flex items-center justify-between gap-2">
           <h2 id="pattern-lab-heading" className="text-xl font-bold">
             Pattern insights
           </h2>
-          <span className="rounded-full bg-chalk px-2.5 py-0.5 text-[11px] font-semibold text-ink-mute">On-device</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-chalk px-2.5 py-0.5 text-[11px] font-semibold text-ink-mute">
+            Private
+          </span>
         </div>
 
         {patterns.insights.length > 0 ? (
@@ -176,7 +178,7 @@ export default function Trends() {
                     </span>
                     {ins.title}
                   </p>
-                  <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                     {ins.strength}
                   </span>
                 </div>
@@ -203,9 +205,13 @@ export default function Trends() {
         )}
       </section>
 
-      {/* 90-Day Interactive Habit & Mood Heatmap */}
+      {/* Collapsible 90-Day Rhythm Heatmap */}
       {history.data && (
-        <HabitHeatmap today={today} days={history.data.days} moods={history.data.moods} goals={g} />
+        <CollapsibleCard title="90-day rhythm" defaultOpen={false}>
+          <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none">
+            <HabitHeatmap today={today} days={history.data.days} moods={history.data.moods} goals={g} />
+          </div>
+        </CollapsibleCard>
       )}
 
       {g.water && waterStats && (

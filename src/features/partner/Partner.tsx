@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { Sheet } from '@/components/Sheet'
 import { formatShort, todayISO } from '@/lib/dates'
+import { DuoCoopCard } from '@/features/partner/DuoCoopCard'
 import { EnterCodeCard, ShareCodeCard } from '@/features/partner/LinkCards'
 import { PartnerDay } from '@/features/partner/PartnerDay'
+import { PartnerNudgeBar } from '@/features/partner/PartnerNudgeBar'
 import { SharingSection } from '@/features/partner/SharingSection'
 import { usePartner, useLinkRealtime, usePartnerActions, type Partner as PartnerInfo } from '@/features/partner/api'
-import { DuoCoopCard } from '@/features/partner/DuoCoopCard'
-import { PartnerNudgeBar } from '@/features/partner/PartnerNudgeBar'
 
 function SegmentedSwitch<T extends string>({
   value,
@@ -41,7 +42,6 @@ function SegmentedSwitch<T extends string>({
 }
 
 export default function Partner() {
-  // Poll gently as well as listening, so a code redeemed on another device flips this screen quickly.
   const partner = usePartner(15_000)
   useLinkRealtime()
 
@@ -122,7 +122,11 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
       {tab === 'day' ? (
         <div className="space-y-3.5">
           <PartnerNudgeBar partner={partner} />
-          <DuoCoopCard partner={partner} />
+          <CollapsibleCard title="Duo Co-op & streak" defaultOpen={false}>
+            <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none">
+              <DuoCoopCard partner={partner} />
+            </div>
+          </CollapsibleCard>
           <PartnerDay partner={partner} />
         </div>
       ) : (
