@@ -105,7 +105,16 @@ export function useLinkRealtime() {
   }, [uid, qc])
 }
 
-const PARTNER_TABLES = ['weight_logs', 'water_logs', 'step_logs', 'mood_logs', 'food_logs', 'period_logs', 'wellness_logs'] as const
+const PARTNER_TABLES = [
+  'weight_logs',
+  'water_logs',
+  'step_logs',
+  'mood_logs',
+  'food_logs',
+  'period_logs',
+  'wellness_logs',
+  'habit_logs',
+] as const
 
 /**
  * Refreshes your partner's data as they log. Realtime respects row security, so you only hear

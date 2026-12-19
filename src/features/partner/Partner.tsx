@@ -5,6 +5,8 @@ import { EnterCodeCard, ShareCodeCard } from '@/features/partner/LinkCards'
 import { PartnerDay } from '@/features/partner/PartnerDay'
 import { SharingSection } from '@/features/partner/SharingSection'
 import { usePartner, useLinkRealtime, usePartnerActions, type Partner as PartnerInfo } from '@/features/partner/api'
+import { DuoCoopCard } from '@/features/partner/DuoCoopCard'
+import { PartnerNudgeBar } from '@/features/partner/PartnerNudgeBar'
 
 function SegmentedSwitch<T extends string>({
   value,
@@ -118,7 +120,11 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
       />
 
       {tab === 'day' ? (
-        <PartnerDay partner={partner} />
+        <div className="space-y-3.5">
+          <PartnerNudgeBar partner={partner} />
+          <DuoCoopCard partner={partner} />
+          <PartnerDay partner={partner} />
+        </div>
       ) : (
         <div className="space-y-4">
           <SharingSection partnerName={partner.name} />

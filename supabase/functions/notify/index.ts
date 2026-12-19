@@ -1,13 +1,9 @@
 // NumPy · the one Edge Function. Sends Web Push.
 //
-// Two ways in, both checked here (deploy with --no-verify-jwt):
-//  1. The 5-minute database job sends the header x-notify-secret. We then send every push that
-//     is waiting (notifications with push = true and pushed_at empty).
-//  2. The signed-in app sends {"mode":"test"} with the person's own login. We send one test
-//     push to that person only.
-//
-// Secrets (supabase secrets set ...): NOTIFY_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
-// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+// Three ways in, all checked here (deploy with --no-verify-jwt):
+//  1. The 5-minute database job sends header x-notify-secret.
+//  2. The signed-in app sends {"mode":"test"} to test push on the caller's own device.
+//  3. The signed-in app sends {"mode":"poke","kind":"poke"|"reaction","emoji","message"} to push their linked partner.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
@@ -53,7 +49,6 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 }
 
-/** Compares without leaking where the first difference is. */
 function safeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a)
   const y = new TextEncoder().encode(b)
@@ -69,6 +64,7 @@ interface Pending {
   category: string
   body: string
   tag?: string
+  url?: string
 }
 
 interface PushResult {
@@ -77,7 +73,6 @@ interface PushResult {
   lastError?: string
 }
 
-/** Sends one message to every browser the person has signed up. Removes browsers that are gone or invalid. */
 async function pushToUser(db: SupabaseClient, n: Pending): Promise<PushResult> {
   const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', n.user_id)
   const list = subs ?? []
@@ -87,7 +82,7 @@ async function pushToUser(db: SupabaseClient, n: Pending): Promise<PushResult> {
     title: TITLES[n.category] ?? 'NumPy',
     body: n.body,
     tag: n.tag ?? n.category,
-    url: '/app/notifications',
+    url: n.url ?? '/app/notifications',
   })
   for (const s of list) {
     try {
@@ -124,11 +119,15 @@ async function sendWaiting(): Promise<{ claimed: number; sent: number }> {
   return { claimed: data?.length ?? 0, sent }
 }
 
-async function sendTest(authHeader: string): Promise<Response> {
+async function getAuthedUid(authHeader: string): Promise<string | null> {
   const token = authHeader.replace(/^Bearer\s+/i, '')
   const asUser = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { auth: { persistSession: false } })
   const { data: u } = await asUser.auth.getUser(token)
-  const uid = u.user?.id
+  return u.user?.id ?? null
+}
+
+async function sendTest(authHeader: string): Promise<Response> {
+  const uid = await getAuthedUid(authHeader)
   if (!uid) return json({ error: 'not_authenticated' }, 401)
 
   const key = `t:${Math.floor(Date.now() / 60000)}`
@@ -141,6 +140,55 @@ async function sendTest(authHeader: string): Promise<Response> {
   if (error || !row) return json({ error: 'too_soon' }, 429)
   const res = await pushToUser(admin, { ...(row as Pending), tag: key })
   return json({ sent: res.sent, subs: res.subs, reason: res.lastError })
+}
+
+async function sendPoke(authHeader: string, payload: { kind?: string; message?: string }): Promise<Response> {
+  const uid = await getAuthedUid(authHeader)
+  if (!uid) return json({ error: 'not_authenticated' }, 401)
+
+  const kind = payload.kind === 'reaction' ? 'reaction' : 'poke'
+  const msg = String(payload.message ?? '').trim().slice(0, 120)
+  if (!msg) return json({ error: 'empty_message' }, 400)
+
+  // Resolve linked partner securely on the server
+  const { data: myMem } = await admin.from('partnership_members').select('partnership_id').eq('user_id', uid).maybeSingle()
+  if (!myMem?.partnership_id) return json({ error: 'no_partner' }, 404)
+
+  const { data: partnerMem } = await admin
+    .from('partnership_members')
+    .select('user_id')
+    .eq('partnership_id', myMem.partnership_id)
+    .neq('user_id', uid)
+    .maybeSingle()
+  const partnerId = partnerMem?.user_id as string | undefined
+  if (!partnerId) return json({ error: 'no_partner' }, 404)
+
+  const { data: sender } = await admin.from('profiles').select('name').eq('id', uid).maybeSingle()
+  const senderName = (sender?.name as string | undefined)?.split(' ')[0] ?? 'Your partner'
+
+  // Rate limit: 1 poke per hour, 1 reaction per 2 minutes
+  const windowMs = kind === 'poke' ? 3600_000 : 120_000
+  const key = `p:${uid}:${kind}:${Math.floor(Date.now() / windowMs)}`
+  const fullBody = `${senderName}: ${msg}`
+
+  const { data: row, error } = await admin
+    .from('notifications')
+    .insert({
+      user_id: partnerId,
+      category: 'partner',
+      kind,
+      body: fullBody,
+      push: false,
+      pushed_at: new Date().toISOString(),
+      dedupe_key: key,
+    })
+    .select('id, user_id, category, body')
+    .maybeSingle()
+
+  if (error || !row) return json({ error: 'too_soon' }, 429)
+
+  const res = await pushToUser(admin, { ...(row as Pending), tag: key, url: '/app/partner' })
+  return json({ sent: res.sent, subs: res.subs })
 }
 
 Deno.serve(async (req) => {
@@ -161,6 +209,7 @@ Deno.serve(async (req) => {
     if (auth) {
       const body = await req.json().catch(() => ({}))
       if (body?.mode === 'test') return await sendTest(auth)
+      if (body?.mode === 'poke') return await sendPoke(auth, body)
     }
     return json({ error: 'forbidden' }, 403)
   } catch (e) {
