@@ -20,9 +20,10 @@ import { flush, useSyncStatus } from '@/lib/offline/sync'
 import { ReminderSettings } from '@/features/notifications/ReminderSettings'
 import { DataSection } from '@/features/settings/DataSection'
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
+import { PasskeysSection } from '@/features/settings/PasskeysSection'
 import { AppSyncSection, useSyncTokenInfo } from '@/features/settings/AppSyncSection'
 
-type SectionId = 'you' | 'goals' | 'reminders' | 'tracking' | 'sync' | 'appearance' | 'data'
+type SectionId = 'you' | 'goals' | 'reminders' | 'tracking' | 'sync' | 'security' | 'appearance' | 'data'
 
 const SECTION_TITLES: Record<SectionId, string> = {
   you: 'You',
@@ -30,6 +31,7 @@ const SECTION_TITLES: Record<SectionId, string> = {
   reminders: 'Reminders & style',
   tracking: 'Tracking',
   sync: 'App sync',
+  security: 'Passkeys & sign-in',
   appearance: 'Appearance',
   data: 'Your data & account',
 }
@@ -418,6 +420,8 @@ function SettingsHub({ profile, goals, latestWeight }: { profile: Profile; goals
 
         {section === 'sync' && <AppSyncSection />}
 
+        {section === 'security' && <PasskeysSection />}
+
         {section === 'appearance' && <AppearanceSection />}
 
         {section === 'data' && <DataSection />}
@@ -531,6 +535,17 @@ function SettingsHub({ profile, goals, latestWeight }: { profile: Profile; goals
               <ellipse cx="12" cy="6" rx="8" ry="3" />
               <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" />
               <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+            </svg>
+          }
+        />
+        <HubRow
+          title="Passkeys & sign-in"
+          subtitle="Face ID & Fingerprint quick login"
+          onClick={() => openSection('security')}
+          icon={
+            <svg {...iconProps}>
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
           }
         />

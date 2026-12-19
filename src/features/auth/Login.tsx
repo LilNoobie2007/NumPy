@@ -3,6 +3,8 @@ import { Link, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useAuth } from '@/app/AuthProvider'
 import { TripleHeart } from '@/components/TripleHeart'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
+import { friendlyPasskeyError, isPasskeySupported, signInWithPasskey } from '@/lib/passkeys'
 import { emailSchema, otpSchema } from '@/lib/schemas'
 import { supabase } from '@/lib/supabase'
 
@@ -23,7 +25,10 @@ export default function Login() {
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [cooldown, setCooldown] = useState(0)
+
+  const passkeySupported = isPasskeySupported()
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -35,7 +40,7 @@ export default function Login() {
 
   async function sendCode(e?: FormEvent) {
     e?.preventDefault()
-    if (busy) return
+    if (busy || passkeyBusy) return
     const parsed = emailSchema.safeParse(email)
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter a valid email address')
@@ -59,7 +64,7 @@ export default function Login() {
   }
 
   async function verify(token: string) {
-    if (busy) return
+    if (busy || passkeyBusy) return
     const parsed = otpSchema.safeParse(token)
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter the 6-digit code')
@@ -73,7 +78,21 @@ export default function Login() {
       setError(friendlyError(err.message))
       setCode('')
     }
-    // On success AuthProvider receives the session and this page redirects.
+  }
+
+  async function handlePasskeySignIn() {
+    if (busy || passkeyBusy) return
+    hapticTap()
+    setPasskeyBusy(true)
+    setError(null)
+    try {
+      await signInWithPasskey()
+      hapticSuccess()
+    } catch (err) {
+      setError(friendlyPasskeyError(err))
+    } finally {
+      setPasskeyBusy(false)
+    }
   }
 
   function onCodeChange(value: string) {
@@ -99,8 +118,8 @@ export default function Login() {
       >
         {step === 'email' ? (
           <form onSubmit={(e) => void sendCode(e)} noValidate>
-            <h1 className="text-3xl font-extrabold">Sign in with your email</h1>
-            <p className="mt-2 text-ink-soft">We'll send a 6-digit code. No password needed.</p>
+            <h1 className="text-3xl font-extrabold">Sign in</h1>
+            <p className="mt-2 text-ink-soft">Use a 6-digit email code or your saved passkey.</p>
 
             <label htmlFor="email" className="field-label mt-6">
               Email address
@@ -109,7 +128,7 @@ export default function Login() {
               id="email"
               type="email"
               inputMode="email"
-              autoComplete="email"
+              autoComplete="email webauthn"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -129,9 +148,38 @@ export default function Login() {
               </p>
             )}
 
-            <button type="submit" className="btn-primary mt-5 w-full" disabled={busy}>
+            <button type="submit" className="btn-primary mt-5 w-full" disabled={busy || passkeyBusy}>
               {busy ? 'Sending code' : 'Send code'}
             </button>
+
+            {passkeySupported && (
+              <>
+                <div className="my-4 flex items-center gap-3 text-xs font-semibold text-ink-mute" aria-hidden="true">
+                  <span className="h-px flex-1 bg-ink/10" />
+                  <span>or</span>
+                  <span className="h-px flex-1 bg-ink/10" />
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || passkeyBusy}
+                  onClick={() => void handlePasskeySignIn()}
+                  className="btn-quiet flex w-full items-center justify-center gap-2"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+                    <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+                    <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+                    <path d="M2 12a10 10 0 0 1 18-6" />
+                    <path d="M2 16h.01" />
+                    <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+                    <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+                    <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+                    <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+                  </svg>
+                  <span>{passkeyBusy ? 'Checking biometric…' : 'Sign in with Passkey'}</span>
+                </button>
+              </>
+            )}
           </form>
         ) : (
           <div>
