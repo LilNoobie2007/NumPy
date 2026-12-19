@@ -23,6 +23,7 @@ import { PeriodCard } from '@/features/tracking/PeriodCard'
 import { StepsCard, WeightCard } from '@/features/tracking/StepsWeightCards'
 import { useRestDays } from '@/features/tracking/useRestDays'
 import { WaterCard } from '@/features/tracking/WaterCard'
+import { MicroHabitsStrip } from '@/features/tracking/MicroHabitsStrip'
 
 type RingKey = 'water' | 'steps' | 'weight'
 const RING_NAME: Record<RingKey, string> = { water: 'Water', steps: 'Steps', weight: 'Weight' }
@@ -340,6 +341,7 @@ export default function Today() {
 
           {/* Hinglish Voice & One-Line Magic Logger */}
           <MagicLogger day={d} actions={actions} />
+          <MicroHabitsStrip date={date} />
 
           {effective.water ? <WaterCard ml={d.waterMl} entries={d.waterEntries} goal={effective.water} actions={actions} isToday={offset === 0} /> : null}
           {effective.steps ? <StepsCard steps={d.steps} goal={effective.steps} actions={actions} restDay={isRestDay} /> : null}
