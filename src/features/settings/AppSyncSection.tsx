@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { useToast } from '@/components/Toast'
+import { hapticTap } from '@/lib/haptics'
 import { supabase } from '@/lib/supabase'
 import { useUserId } from '@/features/tracking/api'
 
@@ -57,6 +59,7 @@ export function AppSyncSection() {
   const endpoint = syncEndpoint()
 
   async function copy(text: string, label: string) {
+    hapticTap()
     try {
       await navigator.clipboard.writeText(text)
       toast.show(`${label} copied.`)
@@ -136,7 +139,7 @@ export function AppSyncSection() {
             <div className="rounded-2xl bg-chalk/80 p-3.5 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-ink">Sync key</span>
-                <code className="font-mono text-xs text-ink-soft">{info.data.token_preview}</code>
+                <code className="num font-mono text-xs text-ink-soft">{info.data.token_preview}</code>
               </div>
               <p className="mt-1.5 text-xs text-ink-mute">
                 {info.data.last_synced_at
@@ -152,12 +155,12 @@ export function AppSyncSection() {
                 </p>
                 <code className="block break-all rounded-xl bg-surface px-3 py-2 font-mono text-xs text-ink">{freshToken}</code>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn-ink !min-h-[40px] flex-1 whitespace-nowrap !px-4 text-sm" onClick={() => void copy(freshToken, 'Sync key')}>
+                  <button type="button" className="btn-ink !min-h-[40px] flex-1 !px-4 text-sm" onClick={() => void copy(freshToken, 'Sync key')}>
                     Copy key
                   </button>
                   <button
                     type="button"
-                    className="btn-quiet !min-h-[40px] flex-1 whitespace-nowrap !px-4 text-sm"
+                    className="btn-quiet !min-h-[40px] flex-1 !px-4 text-sm"
                     disabled={busy !== null}
                     onClick={() => void testConnection()}
                   >
@@ -168,12 +171,12 @@ export function AppSyncSection() {
             )}
 
             <div className="flex gap-2">
-              <button type="button" className="btn-quiet !min-h-[44px] flex-1 whitespace-nowrap text-sm" disabled={busy !== null} onClick={() => void generateKey()}>
+              <button type="button" className="btn-quiet !min-h-[44px] flex-1 text-sm" disabled={busy !== null} onClick={() => void generateKey()}>
                 {busy === 'rotate' ? 'Creating…' : 'New key'}
               </button>
               <button
                 type="button"
-                className="btn-quiet !min-h-[44px] flex-1 whitespace-nowrap !border-heart-dark/40 text-sm !text-heart-dark"
+                className="btn-quiet !min-h-[44px] flex-1 !border-heart-dark/40 text-sm !text-heart-dark"
                 disabled={busy !== null}
                 onClick={() => void disconnect()}
               >
@@ -195,30 +198,45 @@ export function AppSyncSection() {
       >
         <div className="space-y-3.5">
           <div role="tablist" className="inline-flex gap-1 rounded-full border border-ink/10 bg-chalk p-1 text-xs font-semibold">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={platform === 'android'}
-              onClick={() => setPlatform('android')}
-              className={`whitespace-nowrap rounded-full px-4 py-1.5 transition ${platform === 'android' ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft'}`}
-            >
-              Android
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={platform === 'ios'}
-              onClick={() => setPlatform('ios')}
-              className={`whitespace-nowrap rounded-full px-4 py-1.5 transition ${platform === 'ios' ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft'}`}
-            >
-              iPhone
-            </button>
+            {(
+              [
+                { id: 'android', label: 'Android' },
+                { id: 'ios', label: 'iPhone' },
+              ] as const
+            ).map((opt) => {
+              const active = platform === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (!active) hapticTap()
+                    setPlatform(opt.id)
+                  }}
+                  className={`relative whitespace-nowrap rounded-full px-4 py-1.5 transition-colors ${
+                    active ? 'text-chalk' : 'text-ink-soft hover:text-ink'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="sync-platform-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-ink shadow-sm"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              )
+            })}
           </div>
 
           <div className="rounded-2xl bg-chalk/80 p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-ink-mute">Sync link</span>
-              <button type="button" className="link-action shrink-0 whitespace-nowrap !min-h-[32px] !px-3 !text-xs" onClick={() => void copy(endpoint, 'Sync link')}>
+              <button type="button" className="link-action !min-h-[32px] !px-3 !text-xs" onClick={() => void copy(endpoint, 'Sync link')}>
                 Copy link
               </button>
             </div>

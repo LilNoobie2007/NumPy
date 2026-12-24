@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { Sheet } from '@/components/Sheet'
 import { formatShort, todayISO } from '@/lib/dates'
+import { hapticTap } from '@/lib/haptics'
 import { DuoCoopCard } from '@/features/partner/DuoCoopCard'
 import { EnterCodeCard, ShareCodeCard } from '@/features/partner/LinkCards'
 import { PartnerDay } from '@/features/partner/PartnerDay'
@@ -10,10 +12,12 @@ import { SharingSection } from '@/features/partner/SharingSection'
 import { usePartner, useLinkRealtime, usePartnerActions, type Partner as PartnerInfo } from '@/features/partner/api'
 
 function SegmentedSwitch<T extends string>({
+  layoutId,
   value,
   onChange,
   options,
 }: {
+  layoutId: string
   value: T
   onChange: (next: T) => void
   options: readonly { value: T; label: string }[]
@@ -28,12 +32,23 @@ function SegmentedSwitch<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onChange(opt.value)}
-            className={`min-h-[40px] truncate rounded-full px-3 text-sm font-semibold transition active:scale-[0.98] ${
-              active ? 'bg-ink text-chalk shadow-sm' : 'text-ink-soft hover:text-ink'
+            onClick={() => {
+              if (!active) hapticTap()
+              onChange(opt.value)
+            }}
+            className={`relative min-h-[40px] truncate rounded-full px-3 text-sm font-semibold transition-colors ${
+              active ? 'text-chalk' : 'text-ink-soft hover:text-ink'
             }`}
           >
-            {opt.label}
+            {active && (
+              <motion.span
+                layoutId={layoutId}
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-ink shadow-sm"
+                aria-hidden="true"
+              />
+            )}
+            <span className="relative z-10 truncate">{opt.label}</span>
           </button>
         )
       })}
@@ -46,7 +61,13 @@ export default function Partner() {
   useLinkRealtime()
 
   if (partner.isLoading) {
-    return <div role="status" aria-busy="true" aria-label="Loading" className="h-64 animate-pulse rounded-3xl bg-ink/5" />
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading" className="space-y-3.5">
+        <div className="h-9 w-40 animate-pulse rounded-2xl bg-ink/10" />
+        <div className="h-12 animate-pulse rounded-full bg-ink/5" />
+        <div className="h-44 animate-pulse rounded-3xl bg-ink/5" />
+      </div>
+    )
   }
   if (partner.isError) {
     return (
@@ -66,13 +87,19 @@ function UnlinkedView() {
   const [tab, setTab] = useState<'link' | 'privacy'>('link')
 
   return (
-    <div className="space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="space-y-4"
+    >
       <header>
         <h1 className="text-3xl font-extrabold">Link your partner</h1>
         <p className="mt-1 text-sm text-ink-soft">One of you makes a code and the other enters it. Each code works once and lasts 2 hours.</p>
       </header>
 
       <SegmentedSwitch
+        layoutId="partner-unlinked-pill"
         value={tab}
         onChange={setTab}
         options={[
@@ -89,7 +116,7 @@ function UnlinkedView() {
       ) : (
         <SharingSection partnerName={null} />
       )}
-    </div>
+    </motion.div>
   )
 }
 
@@ -98,10 +125,15 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
   const firstName = partner.name ? partner.name.split(' ')[0] : 'Partner'
 
   return (
-    <div className="space-y-3.5">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="space-y-3.5"
+    >
       <header className="flex items-baseline justify-between gap-2">
         <h1 className="truncate text-3xl font-extrabold">{partner.name ?? 'Your partner'}</h1>
-        <p className="shrink-0 text-xs font-medium text-ink-mute">
+        <p className="num shrink-0 text-xs font-medium text-ink-mute">
           Linked {formatShort(todayISO(new Date(partner.linkedAt)))}
         </p>
       </header>
@@ -111,6 +143,7 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
       )}
 
       <SegmentedSwitch
+        layoutId="partner-linked-pill"
         value={tab}
         onChange={setTab}
         options={[
@@ -123,7 +156,7 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
         <div className="space-y-3.5">
           <PartnerNudgeBar partner={partner} />
           <CollapsibleCard title="Duo Co-op & streak" defaultOpen={false}>
-            <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none">
+            <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none [&>section]:!ring-0">
               <DuoCoopCard partner={partner} />
             </div>
           </CollapsibleCard>
@@ -135,7 +168,7 @@ function LinkedView({ partner }: { partner: PartnerInfo }) {
           <UnlinkCard partner={partner} />
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }
 

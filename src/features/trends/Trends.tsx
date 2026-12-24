@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { HabitHeatmap } from '@/components/HabitHeatmap'
 import { RING_COLORS } from '@/components/TripleHeart'
 import { BarChart, LineChart, type Point } from '@/components/charts'
 import type { CorrelationInput, DailyVector } from '@/lib/correlations'
 import { addDaysISO, formatDay, formatShort, todayISO } from '@/lib/dates'
+import { hapticTap } from '@/lib/haptics'
 import { MOODS } from '@/lib/metrics'
 import { useGoals, useHistory } from '@/features/tracking/api'
 import { useCorrelations } from '@/features/trends/useCorrelations'
@@ -42,7 +44,7 @@ function InspectPill({ text, onClear }: { text: string; onClear: () => void }) {
       type="button"
       onClick={onClear}
       aria-label={`Clear selected day: ${text}`}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-semibold text-chalk transition active:scale-[0.98]"
+      className="num inline-flex max-w-full items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-semibold text-chalk transition active:scale-[0.98]"
     >
       <span className="truncate">{text}</span>
       <span aria-hidden="true" className="opacity-70">
@@ -64,6 +66,8 @@ export default function Trends() {
   const today = todayISO()
 
   function switchRange(next: Range) {
+    if (next === range) return
+    hapticTap()
     setRange(next)
     setWaterDay(null)
     setStepsDay(null)
@@ -113,7 +117,16 @@ export default function Trends() {
   const moodAvg = loggedMoods.length ? loggedMoods.reduce((a, b) => a + b, 0) / loggedMoods.length : null
 
   if (history.isLoading || goals.isLoading) {
-    return <div role="status" aria-busy="true" aria-label="Loading trends" className="h-64 animate-pulse rounded-3xl bg-ink/5" />
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading trends" className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="h-9 w-28 animate-pulse rounded-2xl bg-ink/10" />
+          <div className="h-10 w-36 animate-pulse rounded-full bg-ink/5" />
+        </div>
+        <div className="h-32 animate-pulse rounded-3xl bg-ink/5" />
+        <div className="h-52 animate-pulse rounded-3xl bg-ink/5" />
+      </div>
+    )
   }
   if (history.isError || goals.isError || !g) {
     return (
@@ -143,16 +156,39 @@ export default function Trends() {
   const selectedMood = moodDay ? MOODS.find((x) => x.value === moodByDate.get(moodDay)) : null
 
   return (
-    <div className="space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="space-y-4"
+    >
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold">Trends</h1>
-        <div role="group" aria-label="Time range" className="flex shrink-0 gap-2">
-          <button type="button" className="chip whitespace-nowrap" aria-pressed={range === 7} onClick={() => switchRange(7)}>
-            7 days
-          </button>
-          <button type="button" className="chip whitespace-nowrap" aria-pressed={range === 30} onClick={() => switchRange(30)}>
-            30 days
-          </button>
+        <div role="group" aria-label="Time range" className="inline-flex shrink-0 gap-1 rounded-full border border-ink/10 bg-surface p-1">
+          {([7, 30] as const).map((r) => {
+            const active = range === r
+            return (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={active}
+                onClick={() => switchRange(r)}
+                className={`relative min-h-[36px] whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  active ? 'text-chalk' : 'text-ink-soft hover:text-ink'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="trends-range-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-ink shadow-sm"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{r} days</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -208,7 +244,7 @@ export default function Trends() {
       {/* Collapsible 90-Day Rhythm Heatmap */}
       {history.data && (
         <CollapsibleCard title="90-day rhythm" defaultOpen={false}>
-          <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none">
+          <div className="[&>section]:!border-0 [&>section]:!bg-transparent [&>section]:!p-0 [&>section]:!shadow-none [&>section]:!ring-0">
             <HabitHeatmap today={today} days={history.data.days} moods={history.data.moods} goals={g} />
           </div>
         </CollapsibleCard>
@@ -230,7 +266,7 @@ export default function Trends() {
                 onClear={() => setWaterDay(null)}
               />
             ) : (
-              waterStats.count > 0 && <span className="text-xs text-ink-mute">Goal {fmt(g.water)} ml</span>
+              waterStats.count > 0 && <span className="num text-xs text-ink-mute">Goal {fmt(g.water)} ml</span>
             )}
           </div>
           {waterStats.count === 0 ? (
@@ -247,7 +283,7 @@ export default function Trends() {
                   label={`Water for the last ${range} days. Average ${fmt(waterStats.avg)} ml. Goal met on ${waterStats.met} of ${range} days.`}
                 />
               </div>
-              <p className="mt-2 text-sm text-ink-soft">
+              <p className="num mt-2 text-sm text-ink-soft">
                 Avg {fmt(waterStats.avg)} ml · {waterStats.met}/{range} days hit
               </p>
             </>
@@ -271,7 +307,7 @@ export default function Trends() {
                 onClear={() => setStepsDay(null)}
               />
             ) : (
-              stepStats.count > 0 && <span className="text-xs text-ink-mute">Goal {fmt(g.steps)}</span>
+              stepStats.count > 0 && <span className="num text-xs text-ink-mute">Goal {fmt(g.steps)}</span>
             )}
           </div>
           {stepStats.count === 0 ? (
@@ -288,7 +324,7 @@ export default function Trends() {
                   label={`Steps for the last ${range} days. Average ${fmt(stepStats.avg)}. Goal met on ${stepStats.met} of ${range} days.`}
                 />
               </div>
-              <p className="mt-2 text-sm text-ink-soft">
+              <p className="num mt-2 text-sm text-ink-soft">
                 Avg {fmt(stepStats.avg)} · {stepStats.met}/{range} days hit
               </p>
             </>
@@ -332,7 +368,7 @@ export default function Trends() {
                 label={`Weight for the last ${range} days. Latest ${loggedWeights[loggedWeights.length - 1].value} kg.`}
               />
             </div>
-            <p className="mt-2 text-sm text-ink-soft">
+            <p className="num mt-2 text-sm text-ink-soft">
               Latest {loggedWeights[loggedWeights.length - 1].value} kg
               {weightChange !== null && <> · {weightChange === 0 ? 'steady' : `${weightChange > 0 ? '+' : '−'}${Math.abs(weightChange).toFixed(1)} kg`}</>}
               {g.weight && <> · target {g.weight.target} kg</>}
@@ -367,7 +403,10 @@ export default function Trends() {
                   <li key={d}>
                     <button
                       type="button"
-                      onClick={() => setMoodDay(active ? null : d)}
+                      onClick={() => {
+                        hapticTap()
+                        setMoodDay(active ? null : d)
+                      }}
                       aria-pressed={active}
                       aria-label={`${formatDay(d)}: ${m ? m.label : 'no entry'}`}
                       className={`grid aspect-square w-full place-items-center rounded-xl bg-chalk text-lg transition active:scale-95 ${
@@ -381,13 +420,13 @@ export default function Trends() {
               })}
             </ol>
             {moodAvg !== null && (
-              <p className="mt-2 text-sm text-ink-soft">
+              <p className="num mt-2 text-sm text-ink-soft">
                 Avg {moodAvg.toFixed(1)}/5 across {loggedMoods.length}d
               </p>
             )}
           </>
         )}
       </section>
-    </div>
+    </motion.div>
   )
 }
