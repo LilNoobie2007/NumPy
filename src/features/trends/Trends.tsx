@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
+import { useAuth } from '@/app/AuthProvider'
 import { CollapsibleCard } from '@/components/CollapsibleCard'
 import { HabitHeatmap } from '@/components/HabitHeatmap'
 import { RING_COLORS } from '@/components/TripleHeart'
@@ -56,6 +57,9 @@ function InspectPill({ text, onClear }: { text: string; onClear: () => void }) {
 }
 
 export default function Trends() {
+  const { session } = useAuth()
+  const isOwner = session?.user.email?.toLowerCase() === 'makwanakevin25@gmail.com'
+
   const [range, setRange] = useState<Range>(7)
   const [waterDay, setWaterDay] = useState<string | null>(null)
   const [stepsDay, setStepsDay] = useState<string | null>(null)
@@ -251,11 +255,13 @@ export default function Trends() {
         </CollapsibleCard>
       )}
 
-      <CollapsibleCard title="Cockpit telemetry" defaultOpen={true}>
-        <div className="-mx-4 -mb-4 -mt-3">
-          <CockpitPanel />
-        </div>
-      </CollapsibleCard>
+      {isOwner && (
+        <CollapsibleCard title="Cockpit telemetry" defaultOpen={true}>
+          <div className="-mx-4 -mb-4 -mt-3">
+            <CockpitPanel />
+          </div>
+        </CollapsibleCard>
+      )}
 
       {g.water && waterStats && (
         <section className="card" aria-labelledby="trend-water">
