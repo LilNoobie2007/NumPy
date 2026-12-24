@@ -21,6 +21,7 @@ export function DataSection() {
   const qc = useQueryClient()
   const uid = session?.user.id ?? ''
   const [busy, setBusy] = useState<'json' | 'csv' | 'pdf30' | 'pdf90' | null>(null)
+  const [doneKey, setDoneKey] = useState<'pdf30' | 'pdf90' | null>(null)
   const [sheet, setSheet] = useState(false)
   const [typed, setTyped] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -28,14 +29,17 @@ export function DataSection() {
 
   async function exportPdf(days: 30 | 90) {
     if (!uid || busy) return
+    const key = days === 30 ? 'pdf30' : 'pdf90'
     hapticTap()
-    setBusy(days === 30 ? 'pdf30' : 'pdf90')
+    setBusy(key)
     try {
       const { generateDoctorPdf, shareOrDownloadPdf } = await import('@/lib/doctorPdf')
       const { bytes, filename } = await generateDoctorPdf(uid, days)
       const outcome = await shareOrDownloadPdf(bytes, filename)
       hapticSuccess()
-      toast.show(outcome === 'shared' ? 'PDF ready to share.' : 'Doctor-ready PDF downloaded.')
+      setDoneKey(key)
+      window.setTimeout(() => setDoneKey((cur) => (cur === key ? null : cur)), 1600)
+      toast.show(outcome === 'shared' ? 'PDF ready to share.' : 'Health report PDF downloaded.')
     } catch {
       toast.show("Couldn't generate your PDF. Check your connection and try again.", 'error')
     } finally {
@@ -45,12 +49,14 @@ export function DataSection() {
 
   async function exportAs(kind: 'json' | 'csv') {
     if (!uid || busy) return
+    hapticTap()
     setBusy(kind)
     try {
       const exp = await collectExport(uid)
       const stamp = todayISO()
       if (kind === 'json') download(`numpy-data-${stamp}.json`, 'application/json', JSON.stringify(exp, null, 2))
       else download(`numpy-daily-${stamp}.csv`, 'text/csv', dailyCsv(exp))
+      hapticSuccess()
       toast.show('Your download is ready.')
     } catch {
       toast.show("Couldn't prepare your data. Check your connection and try again.", 'error')
@@ -87,21 +93,32 @@ export function DataSection() {
   return (
     <>
       <section className="card" aria-labelledby="set-pdf">
-        <h2 id="set-pdf" className="text-xl font-bold">
+        <span className="eyebrow">Clinical Summary</span>
+        <h2 id="set-pdf" className="mt-1 text-xl font-bold">
           Doctor-ready PDF report
         </h2>
         <p className="mt-1 text-sm text-ink-soft">
           Clean English-only 2-page summary with your hydration, activity, weight trend, sleep, mood, and cycle log.
         </p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <button type="button" className="btn-primary" onClick={() => void exportPdf(30)} disabled={busy !== null}>
-            {busy === 'pdf30' ? 'Building PDF…' : 'Last 30 days (PDF)'}
+          <button
+            type="button"
+            className={`btn-primary ${doneKey === 'pdf30' ? '!bg-emerald-600' : ''}`}
+            onClick={() => void exportPdf(30)}
+            disabled={busy !== null}
+          >
+            {busy === 'pdf30' ? 'Building PDF…' : doneKey === 'pdf30' ? '✓ Ready' : 'Last 30 days (PDF)'}
           </button>
-          <button type="button" className="btn-quiet" onClick={() => void exportPdf(90)} disabled={busy !== null}>
-            {busy === 'pdf90' ? 'Building PDF…' : 'Last 90 days (PDF)'}
+          <button
+            type="button"
+            className={`btn-quiet ${doneKey === 'pdf90' ? '!border-emerald-500 !text-emerald-600 dark:!text-emerald-300' : ''}`}
+            onClick={() => void exportPdf(90)}
+            disabled={busy !== null}
+          >
+            {busy === 'pdf90' ? 'Building PDF…' : doneKey === 'pdf90' ? '✓ Ready' : 'Last 90 days (PDF)'}
           </button>
         </div>
-        <p className="field-hint">Generated on your device — share directly to WhatsApp, Mail, or Drive, or save locally.</p>
+        <p className="field-hint">Generated privately on your phone — share directly via WhatsApp, Mail, or Drive.</p>
       </section>
 
       <section className="card" aria-labelledby="set-data">
@@ -111,13 +128,13 @@ export function DataSection() {
         <p className="mt-1 text-sm text-ink-soft">Your logs, goals and settings are yours. Download a copy any time.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" className="btn-quiet" onClick={() => void exportAs('json')} disabled={busy !== null}>
-            {busy === 'json' ? 'Preparing' : 'Download everything (JSON)'}
+            {busy === 'json' ? 'Preparing…' : 'Download all (JSON)'}
           </button>
           <button type="button" className="btn-quiet" onClick={() => void exportAs('csv')} disabled={busy !== null}>
-            {busy === 'csv' ? 'Preparing' : 'Download daily table (CSV)'}
+            {busy === 'csv' ? 'Preparing…' : 'Daily table (CSV)'}
           </button>
         </div>
-        <p className="field-hint">The JSON has everything, including notes. The CSV has one row per day for weight, water, steps, mood and meals, ready for a spreadsheet.</p>
+        <p className="field-hint">JSON includes every log and note. CSV formats one row per day for spreadsheets.</p>
 
         <hr className="my-5 border-ink/10" />
 

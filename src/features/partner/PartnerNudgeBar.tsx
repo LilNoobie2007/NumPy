@@ -32,6 +32,7 @@ export function PartnerNudgeBar({ partner }: { partner: Partner }) {
   const qc = useQueryClient()
   const toast = useToast()
   const [sending, setSending] = useState(false)
+  const [shaking, setShaking] = useState(false)
   const today = todayISO()
   const firstName = partner.name ? partner.name.split(' ')[0] : 'Partner'
 
@@ -59,9 +60,16 @@ export function PartnerNudgeBar({ partner }: { partner: Partner }) {
 
   const latestFromPartner = list.find((n) => n.sender_id === partner.id && n.created_at.slice(0, 10) === today)
 
+  function triggerShake() {
+    setShaking(false)
+    window.requestAnimationFrame(() => setShaking(true))
+    window.setTimeout(() => setShaking(false), 300)
+  }
+
   async function sendNudge(kind: 'poke' | 'reaction', emoji: string, message: string) {
     if (!uid || sending) return
     if (kind === 'poke' && cooldownLeftMin > 0) {
+      triggerShake()
       toast.show(`Next poke ready in ${cooldownLeftMin} min.`, 'error')
       return
     }
@@ -79,11 +87,11 @@ export function PartnerNudgeBar({ partner }: { partner: Partner }) {
 
     if (error) {
       setSending(false)
-      toast.show("Couldn't send right now.", 'error')
+      triggerShake()
+      toast.show("Couldn't send right now. Check your connection.", 'error')
       return
     }
 
-    // Fire instant push in the background (non-blocking)
     void supabase.functions.invoke('notify', {
       body: { mode: 'poke', kind, emoji, message },
     })
@@ -92,7 +100,7 @@ export function PartnerNudgeBar({ partner }: { partner: Partner }) {
     setSending(false)
     sparklePop({ x: 0.5, y: 0.3 })
     hapticSuccess()
-    toast.show(kind === 'poke' ? `Poked ${firstName} ${emoji}` : `Reacted ${emoji} to ${firstName}'s day`)
+    toast.show(kind === 'poke' ? `Poked ${firstName} ${emoji}` : `Cheered ${firstName} with ${emoji}`)
   }
 
   return (
@@ -109,23 +117,28 @@ export function PartnerNudgeBar({ partner }: { partner: Partner }) {
       )}
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wide text-ink-mute">Quick poke</span>
-        {cooldownLeftMin > 0 && <span className="text-[11px] font-semibold text-ink-mute">Cooldown {cooldownLeftMin}m</span>}
+        <span className="eyebrow">Quick poke</span>
+        {cooldownLeftMin > 0 && <span className="num text-[11px] font-semibold text-ink-mute">Ready in {cooldownLeftMin}m</span>}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {POKES.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            disabled={sending || cooldownLeftMin > 0}
-            onClick={() => void sendNudge('poke', p.emoji, p.message)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-chalk px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-ink/10 active:scale-95 disabled:opacity-45"
-          >
-            <span aria-hidden="true">{p.emoji}</span>
-            <span>{p.label}</span>
-          </button>
-        ))}
+      <div className={`flex flex-wrap gap-1.5 ${shaking ? 'animate-shake' : ''}`}>
+        {POKES.map((p) => {
+          const onCooldown = cooldownLeftMin > 0
+          return (
+            <button
+              key={p.label}
+              type="button"
+              aria-disabled={sending || onCooldown}
+              onClick={() => void sendNudge('poke', p.emoji, p.message)}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-chalk px-3 py-1.5 text-xs font-semibold text-ink transition active:scale-95 ${
+                onCooldown || sending ? 'opacity-50' : 'hover:bg-ink/10'
+              }`}
+            >
+              <span aria-hidden="true">{p.emoji}</span>
+              <span>{p.label}</span>
+            </button>
+          )
+        })}
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-ink/10 pt-2.5">
