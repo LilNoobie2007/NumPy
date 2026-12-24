@@ -19,3 +19,8 @@ export function hapticSuccess() {
 export function hapticCelebrate() {
   if (canVibrate()) navigator.vibrate([16, 45, 22, 45, 36])
 }
+
+/** Distinct double-buzz for errors, blocked permissions, or cooldowns. */
+export function hapticError() {
+  if (canVibrate()) navigator.vibrate([28, 50, 28])
+}
