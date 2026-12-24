@@ -3,7 +3,7 @@ export type NotifCategory = 'water' | 'steps' | 'weight' | 'food' | 'mood' | 'pe
 export interface Notif {
   id: string
   category: NotifCategory
-  kind: 'reminder' | 'congrats' | 'partner' | 'test'
+  kind: 'reminder' | 'congrats' | 'partner' | 'test' | 'poke' | 'reaction'
   body: string
   created_at: string
   read_at: string | null

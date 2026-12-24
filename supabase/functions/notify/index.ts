@@ -2,7 +2,7 @@
 //
 // Three ways in, all checked here (deploy with --no-verify-jwt):
 //  1. The 5-minute database job sends header x-notify-secret.
-//  2. The signed-in app sends {"mode":"test"} to test push on the caller's own device.
+//  2. The signed-in app sends {"mode":"test"} to test push on the caller's own device (15-day rotation).
 //  3. The signed-in app sends {"mode":"poke","kind":"poke"|"reaction","emoji","message"} to push their linked partner.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
@@ -28,16 +28,172 @@ function ensureVapid(): string | null {
   }
 }
 
-const TITLES: Record<string, string> = {
-  water: 'Paani Piyo Cutie 💧',
-  steps: 'Chalo Walk Pe 👟',
-  weight: 'Morning Check-in ☀️',
-  food: 'Khaana Khaaya? 🍽️',
-  mood: 'Dil Ka Haal ✨',
-  period: 'Care Check-in ❤️',
-  goals: 'Goal Done 🔥',
-  partner: 'Sweet Update 💌',
+// 16 distinct titles per category so daily notifications stay fresh for >15 days
+const TITLE_POOLS: Record<string, readonly string[]> = {
+  water: [
+    'Paani Piyo Cutie 💧',
+    'Sip Break Time 💧',
+    'Hydration Check ✨',
+    'Bottle Calling 💧',
+    'Ek Glass Paani? 💧',
+    'Glow Check-in ✨',
+    'Thoda Paani Ho Jaye 💧',
+    'Stay Fresh 💧',
+    'Sip O’Clock 💧',
+    'Quick Water Break 💧',
+    'Paani Reminder ❤️',
+    'Hydrate & Shine ✨',
+    'Bottle Misses You 💧',
+    'Fresh Sip Alert 💧',
+    'Water Ring Waiting 💧',
+    'Chhota Sa Sip Break 💧',
+  ],
+  steps: [
+    'Chalo Walk Pe 👟',
+    'Stretch & Stroll 👟',
+    'Fresh Air Time 🌙',
+    'Walk Break ✨',
+    'Shoes Are Waiting 👟',
+    'Evening Stroll? 👟',
+    'Move A Little 👟',
+    'Step Check-in 👟',
+    'Quick Round Maarein? 👟',
+    'Leg Stretch Time ✨',
+    'Walk & Vibe 🎧',
+    'Steps Ring Calling 👟',
+    'Thoda Tehel Lo 👟',
+    'Outdoor Break 🌿',
+    'Mini Walk Alert 👟',
+    'Chalo Thoda Chalein 👟',
+  ],
+  weight: [
+    'Morning Check-in ☀️',
+    'Good Morning ✨',
+    'Quick Weigh-in ☀️',
+    '5-Second Check-in ☀️',
+    'Subah Ka Check-in ☀️',
+    'Fresh Day, Fresh Dot ✨',
+    'Scale Says Hi ☀️',
+    'Morning Routine ✨',
+    'Quick Scale Tap ☀️',
+    'Start Light ☀️',
+    'Daily Trend Dot ✨',
+    'Subah Ho Gayi ☀️',
+    'Easy Morning Log ☀️',
+    'One-Tap Check-in ✨',
+    'New Day Check-in ☀️',
+    'Morning Attendance ☀️',
+  ],
+  food: [
+    'Khaana Khaaya? 🍽️',
+    'Meal Check-in 🍽️',
+    'Lunch Break Time 🍛',
+    'Tummy Check 🍽️',
+    'Kya Banaya Aaj? 🍽️',
+    'Fuel Up Time ✨',
+    'Food Log Check 🍽️',
+    'Eat Well ❤️',
+    'Proper Break Lo 🍽️',
+    'Kuch Tasty Khaaya? 🍽️',
+    'Midday Meal Alert 🍛',
+    'Skip Mat Karna 🍽️',
+    'Energy Refill Time ✨',
+    'Quick Meal Note 🍽️',
+    'Aaj Ka Menu? 🍽️',
+    'Bhookh Lagi Hogi 🍽️',
+  ],
+  mood: [
+    'Dil Ka Haal ✨',
+    'Kaisa Raha Din? 🌙',
+    'Evening Check-in ✨',
+    'Vibe Check ❤️',
+    'How Are You Really? 🌙',
+    'Mood Tap Time ✨',
+    'Din Ka Review 🌙',
+    'Aaj Ka Vibe? ✨',
+    'One-Tap Check-in ❤️',
+    'Unwind & Log 🌙',
+    'Feelings Check ✨',
+    'Before Bed Check-in 🌙',
+    'Aaj Kaisa Laga? ❤️',
+    'Quiet Pause ✨',
+    'Pick Today’s Face 🌙',
+    'Heart Check-in ❤️',
+  ],
+  period: [
+    'Care Check-in ❤️',
+    'Gentle Check-in 🤗',
+    'Cycle Update ✨',
+    'Take It Slow ❤️',
+    'Comfort First ☕',
+    'Calendar Check-in ❤️',
+    'Soft Reminder ✨',
+    'Checking On You ❤️',
+    'Rest & Care 🤗',
+    'Period Log Check ❤️',
+    'Warm Hugs Check-in 🤗',
+    'Quick Cycle Note ✨',
+    'How Are You Feeling? ❤️',
+    'Cozy Day Check-in ☕',
+    'Gentle Nudge ❤️',
+    'Cycle Calendar Note ✨',
+  ],
+  goals: [
+    'Goal Done 🔥',
+    'Ring Closed ✨',
+    'Kamaal Kar Diya 🎉',
+    'Win Unlocked 🔥',
+    'So Proud ❤️',
+    'Target Hit ✨',
+    'Shabaash 🔥',
+    'Daily Win 🎉',
+    'Consistency Flex ✨',
+    'Mission Complete 🔥',
+    'Look At You Go ✨',
+    '100% Done 🎉',
+    'Pure Discipline 🔥',
+    'Another Win ❤️',
+    'Nailed It ✨',
+    'Champion Vibes 🔥',
+  ],
+  partner: [
+    'Sweet Update 💌',
+    'Partner Alert ❤️',
+    'Love & Nudges 💌',
+    'Duo Update ✨',
+    'Someone Pinged You 💌',
+    'Partner Win 🎉',
+    'Cute Heads-up 💌',
+    'From Your Partner ❤️',
+    'Duo Energy 🔥',
+    'Sweet Ping 💌',
+    'Partner Spotlight ✨',
+    'A Little Cheer 💌',
+    'Duo Check-in ❤️',
+    'Partner Update 💌',
+    'Heart Ping ❤️',
+    'Special Note 💌',
+  ],
 }
+
+const TEST_POOL: readonly string[] = [
+  'Sab set hai! Ab se tumhare pyaare reminders bilkul time pe yahin aayenge ✨',
+  'Ping successful! NumPy ke notifications bilkul smooth chal rahe hain 💌',
+  'Loud and clear! Ab paani, walk aur partner pokes sab yahin milenge 💧',
+  'Test passed with flying colors! Tumhara phone bilkul ready hai ✨',
+  'Knock knock! NumPy ka notification system 100% active hai 🔔',
+  'All green! Ab ek bhi cute reminder ya partner cheer miss nahi hoga ❤️',
+  'Signal crystal clear! Aaj se har chhoti jeet yahin celebrate hogi 🎉',
+  'Boom! Push notifications bilkul makkhan chal rahe hain ✨',
+  'Hello ji! Bas check kar rahe the ki tumhara notification bell jag raha hai ya nahi 😉',
+  'Delivery confirmed! Ab roz fresh reminders milenge bina repeat hue 💌',
+  'Connected! Tumhara phone aur NumPy ab best friends ban chuke hain ✨',
+  'Test ping received! Ab partner pokes seedha lock screen pe aayenge ❤️',
+  'Ready to roll! Push alerts bilkul perfect set ho chuke hain 🔔',
+  'Check 1-2-3! NumPy ke reminders ab bina ruke pahunchenge ✨',
+  'Sweet! Notification test done—ab aaram se apna din enjoy karo ☀️',
+  'Locked in! Har goal aur partner update ab instant aayega 🔥',
+]
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -58,6 +214,20 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
+/** Deterministic daily rotation across 16 titles (plus optional salt for multi-event categories). */
+function pickTitle(category: string, salt = 0): string {
+  const pool = TITLE_POOLS[category]
+  if (!pool || pool.length === 0) return 'NumPy'
+  const dayNumber = Math.floor(Date.now() / 86_400_000)
+  return pool[(dayNumber + salt) % pool.length]
+}
+
+function idSalt(id: string): number {
+  let acc = 0
+  for (let i = 0; i < Math.min(id.length, 8); i++) acc += id.charCodeAt(i)
+  return acc
+}
+
 interface Pending {
   id: string
   user_id: string
@@ -65,6 +235,7 @@ interface Pending {
   body: string
   tag?: string
   url?: string
+  titleSalt?: number
 }
 
 interface PushResult {
@@ -79,7 +250,7 @@ async function pushToUser(db: SupabaseClient, n: Pending): Promise<PushResult> {
   let sent = 0
   let lastError: string | undefined
   const payload = JSON.stringify({
-    title: TITLES[n.category] ?? 'NumPy',
+    title: pickTitle(n.category, n.titleSalt ?? 0),
     body: n.body,
     tag: n.tag ?? n.category,
     url: n.url ?? '/app/notifications',
@@ -130,15 +301,30 @@ async function sendTest(authHeader: string): Promise<Response> {
   const uid = await getAuthedUid(authHeader)
   if (!uid) return json({ error: 'not_authenticated' }, 401)
 
+  // Check last 15 days of test notifications so test pushes also stay fresh
+  const since = new Date(Date.now() - 15 * 86_400_000).toISOString()
+  const { data: recent } = await admin
+    .from('notifications')
+    .select('body')
+    .eq('user_id', uid)
+    .eq('kind', 'test')
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(32)
+
+  const used = new Set((recent ?? []).map((r: { body: string }) => r.body))
+  const fresh = TEST_POOL.filter((line) => !used.has(line))
+  const candidates = fresh.length > 0 ? fresh : TEST_POOL
+  const body = candidates[Math.floor(Math.random() * candidates.length)]
+
   const key = `t:${Math.floor(Date.now() / 60000)}`
-  const body = 'Sab set hai! Ab se tumhare pyaare (aur thode naughty) reminders yahin aayenge ✨'
   const { data: row, error } = await admin
     .from('notifications')
     .insert({ user_id: uid, category: 'goals', kind: 'test', body, push: false, dedupe_key: key })
     .select('id, user_id, category, body')
     .maybeSingle()
   if (error || !row) return json({ error: 'too_soon' }, 429)
-  const res = await pushToUser(admin, { ...(row as Pending), tag: key })
+  const res = await pushToUser(admin, { ...(row as Pending), tag: key, titleSalt: (recent?.length ?? 0) + 1 })
   return json({ sent: res.sent, subs: res.subs, reason: res.lastError })
 }
 
@@ -150,7 +336,6 @@ async function sendPoke(authHeader: string, payload: { kind?: string; message?: 
   const msg = String(payload.message ?? '').trim().slice(0, 120)
   if (!msg) return json({ error: 'empty_message' }, 400)
 
-  // Resolve linked partner securely on the server
   const { data: myMem } = await admin.from('partnership_members').select('partnership_id').eq('user_id', uid).maybeSingle()
   if (!myMem?.partnership_id) return json({ error: 'no_partner' }, 404)
 
@@ -166,7 +351,6 @@ async function sendPoke(authHeader: string, payload: { kind?: string; message?: 
   const { data: sender } = await admin.from('profiles').select('name').eq('id', uid).maybeSingle()
   const senderName = (sender?.name as string | undefined)?.split(' ')[0] ?? 'Your partner'
 
-  // Rate limit: 1 poke per hour, 1 reaction per 2 minutes
   const windowMs = kind === 'poke' ? 3600_000 : 120_000
   const key = `p:${uid}:${kind}:${Math.floor(Date.now() / windowMs)}`
   const fullBody = `${senderName}: ${msg}`
@@ -187,7 +371,12 @@ async function sendPoke(authHeader: string, payload: { kind?: string; message?: 
 
   if (error || !row) return json({ error: 'too_soon' }, 429)
 
-  const res = await pushToUser(admin, { ...(row as Pending), tag: key, url: '/app/partner' })
+  const res = await pushToUser(admin, {
+    ...(row as Pending),
+    tag: key,
+    url: '/app/partner',
+    titleSalt: idSalt(row.id as string),
+  })
   return json({ sent: res.sent, subs: res.subs })
 }
 
