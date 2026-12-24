@@ -10,6 +10,7 @@ import { hapticTap } from '@/lib/haptics'
 import { MOODS } from '@/lib/metrics'
 import { useGoals, useHistory } from '@/features/tracking/api'
 import { useCorrelations } from '@/features/trends/useCorrelations'
+import { CockpitPanel } from '@/features/trends/CockpitPanel'
 
 type Range = 7 | 30
 const fmt = (n: number) => n.toLocaleString('en-IN')
@@ -249,6 +250,12 @@ export default function Trends() {
           </div>
         </CollapsibleCard>
       )}
+
+      <CollapsibleCard title="Cockpit telemetry" defaultOpen={true}>
+        <div className="-mx-4 -mb-4 -mt-3">
+          <CockpitPanel />
+        </div>
+      </CollapsibleCard>
 
       {g.water && waterStats && (
         <section className="card" aria-labelledby="trend-water">
